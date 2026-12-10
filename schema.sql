@@ -271,11 +271,11 @@ CREATE TABLE IF NOT EXISTS public.loans (
   balance numeric NOT NULL,
   currency text NOT NULL DEFAULT 'COP',
   annual_rate numeric,
-  term_months int NOT NULL,
-  cuota numeric NOT NULL,
-  first_due_date date NOT NULL,
-  payment_day int NOT NULL,
-  account text NOT NULL,
+  term_months int,
+  cuota numeric,
+  first_due_date date,
+  payment_day int,
+  account text,
   paid_count int NOT NULL DEFAULT 0,
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -348,3 +348,12 @@ CREATE POLICY "webhooks_owner_all" ON public.webhooks
   FOR ALL TO authenticated
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
+
+
+-- Allow incomplete loans (nullable schedule/account fields)
+ALTER TABLE public.loans
+  ALTER COLUMN term_months DROP NOT NULL,
+  ALTER COLUMN cuota DROP NOT NULL,
+  ALTER COLUMN first_due_date DROP NOT NULL,
+  ALTER COLUMN payment_day DROP NOT NULL,
+  ALTER COLUMN account DROP NOT NULL;
