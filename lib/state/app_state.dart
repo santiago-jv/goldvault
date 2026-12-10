@@ -274,7 +274,7 @@ class GoldVaultState extends ChangeNotifier {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'GOLDVAULT_API_URL',
-    defaultValue: 'https://goldvault-api.santiagojv-work.workers.dev',
+    defaultValue: 'https://goldvault-api.vercel.app',
   );
   static const bool useApiBackend = bool.fromEnvironment('GOLDVAULT_USE_API', defaultValue: true);
 
