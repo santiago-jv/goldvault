@@ -196,3 +196,155 @@ SET accounts = (
     SELECT 'ARQ'
   ) t
 );
+
+
+-- =============================================================================
+-- 8. FULL FINANCIAL LEDGER: ACCOUNTS, CREDIT CARDS, LOANS, RECURRING, FX,
+--    WEBHOOKS, IDEMPOTENCY & SOFT-DELETE SUPPORT
+-- =============================================================================
+ALTER TABLE public.movements
+  ADD COLUMN IF NOT EXISTS external_ref text,
+  ADD COLUMN IF NOT EXISTS idempotency_key text,
+  ADD COLUMN IF NOT EXISTS due_date date,
+  ADD COLUMN IF NOT EXISTS installments jsonb,
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_movements_user_idempotency
+  ON public.movements (user_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_movements_user_external_ref
+  ON public.movements (user_id, external_ref)
+  WHERE external_ref IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS public.accounts (
+  id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  space_id text NOT NULL,
+  name text NOT NULL,
+  type text NOT NULL DEFAULT 'bank',
+  currency text NOT NULL DEFAULT 'COP',
+  balance numeric NOT NULL DEFAULT 0,
+  balance_as_of date,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, id)
+);
+
+ALTER TABLE public.accounts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "accounts_owner_all" ON public.accounts;
+CREATE POLICY "accounts_owner_all" ON public.accounts
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE TABLE IF NOT EXISTS public.credit_cards (
+  id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  space_id text NOT NULL,
+  name text NOT NULL,
+  credit_limit numeric NOT NULL DEFAULT 0,
+  statement_balance numeric NOT NULL DEFAULT 0,
+  current_balance numeric NOT NULL DEFAULT 0,
+  cut_day int,
+  due_day int,
+  minimum_payment numeric NOT NULL DEFAULT 0,
+  currency text NOT NULL DEFAULT 'COP',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, id)
+);
+
+ALTER TABLE public.credit_cards ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "credit_cards_owner_all" ON public.credit_cards;
+CREATE POLICY "credit_cards_owner_all" ON public.credit_cards
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE TABLE IF NOT EXISTS public.loans (
+  id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  space_id text NOT NULL,
+  name text NOT NULL,
+  principal numeric NOT NULL,
+  balance numeric NOT NULL,
+  currency text NOT NULL DEFAULT 'COP',
+  annual_rate numeric,
+  term_months int NOT NULL,
+  cuota numeric NOT NULL,
+  first_due_date date NOT NULL,
+  payment_day int NOT NULL,
+  account text NOT NULL,
+  paid_count int NOT NULL DEFAULT 0,
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, id)
+);
+
+ALTER TABLE public.loans ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "loans_owner_all" ON public.loans;
+CREATE POLICY "loans_owner_all" ON public.loans
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE TABLE IF NOT EXISTS public.recurring_items (
+  id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  space_id text NOT NULL,
+  "desc" text NOT NULL,
+  amount numeric NOT NULL,
+  category text NOT NULL,
+  account text,
+  credit_card text,
+  day int NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  last_paid_date date,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, id)
+);
+
+ALTER TABLE public.recurring_items ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "recurring_items_owner_all" ON public.recurring_items;
+CREATE POLICY "recurring_items_owner_all" ON public.recurring_items
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE TABLE IF NOT EXISTS public.fx_rates (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  rate_date date NOT NULL,
+  base text NOT NULL,
+  quote text NOT NULL,
+  rate numeric NOT NULL,
+  source text NOT NULL DEFAULT 'manual',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, rate_date, base, quote)
+);
+
+ALTER TABLE public.fx_rates ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "fx_rates_owner_all" ON public.fx_rates;
+CREATE POLICY "fx_rates_owner_all" ON public.fx_rates
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE TABLE IF NOT EXISTS public.webhooks (
+  id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  url text NOT NULL,
+  events jsonb NOT NULL DEFAULT '[]'::jsonb,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, id)
+);
+
+ALTER TABLE public.webhooks ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "webhooks_owner_all" ON public.webhooks;
+CREATE POLICY "webhooks_owner_all" ON public.webhooks
+  FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
