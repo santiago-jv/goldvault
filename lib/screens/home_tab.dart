@@ -37,7 +37,10 @@ class _HomeTabState extends State<HomeTab> {
     final st = widget.state;
     final pend = st.pendingMovements;
 
-    final recent = st.monthMovements.toList()..sort((a, b) => b.date.compareTo(a.date));
+    // Only show completed (paid) movements here so pending/planned items
+    // already highlighted above never duplicate on Home.
+    final recent = st.monthMovements.where((m) => m.status == 'paid').toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
 
     final byCat = <String, int>{};
     for (final m in st.activeMonthMovements.where((x) => x.type == 'expense')) {
