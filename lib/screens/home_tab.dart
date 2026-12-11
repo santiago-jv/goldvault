@@ -110,10 +110,7 @@ class _HomeTabState extends State<HomeTab> {
             _sectionLabel(
               c,
               'Ingresos por recibir',
-              trailing: GVPillBadge(
-                label: formatMoney(st.pendingIncomeTotal),
-                color: c.green,
-              ),
+              trailing: GVPillBadge(label: formatMoney(st.pendingIncomeTotal), color: c.green),
             ),
             const SizedBox(height: 8),
             GVCard(
@@ -309,10 +306,7 @@ class _HomeTabState extends State<HomeTab> {
               runSpacing: 6,
               children: [
                 if (st.openingBalance != 0)
-                  GVPillBadge(
-                    label: 'Apertura ${formatMoney(st.openingBalance)}',
-                    color: c.blue,
-                  ),
+                  GVPillBadge(label: 'Apertura ${formatMoney(st.openingBalance)}', color: c.blue),
                 if (st.scheduledLoanPaymentsTotal > 0)
                   GVPillBadge(
                     label: 'Cuota ciclo ${formatMoney(st.scheduledLoanPaymentsTotal)}',

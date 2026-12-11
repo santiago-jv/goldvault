@@ -275,11 +275,7 @@ class _MovementSheetState extends State<MovementSheet> {
             const SizedBox(height: 8),
             GVSegmentedControl<String>(
               value: const ['paid', 'pending', 'planned'].contains(status) ? status : 'paid',
-              items: const [
-                ('paid', 'Pagado'),
-                ('pending', 'Pendiente'),
-                ('planned', 'Planeado'),
-              ],
+              items: const [('paid', 'Pagado'), ('pending', 'Pendiente'), ('planned', 'Planeado')],
               onChanged: (next) => setState(() => status = next),
             ),
             const SizedBox(height: 16),

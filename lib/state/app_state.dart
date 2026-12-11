@@ -953,10 +953,7 @@ class GoldVaultState extends ChangeNotifier {
         'gv_cache_credit_cards',
         jsonEncode(creditCards.map((c) => c.toJson()).toList()),
       );
-      await prefs.setString(
-        'gv_cache_loans',
-        jsonEncode(loans.map((l) => l.toJson()).toList()),
-      );
+      await prefs.setString('gv_cache_loans', jsonEncode(loans.map((l) => l.toJson()).toList()));
       await prefs.setString(
         'gv_cache_recurring',
         jsonEncode(recurring.map((r) => r.toJson()).toList()),

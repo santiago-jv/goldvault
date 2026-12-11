@@ -52,7 +52,9 @@ String formatCurrency(num val, String currency) {
 
 (String, String) cycleRangeForYm(String ym, int cycleStartDay) {
   final parts = ym.split('-');
-  final year = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? DateTime.now().year) : DateTime.now().year;
+  final year = parts.isNotEmpty
+      ? (int.tryParse(parts[0]) ?? DateTime.now().year)
+      : DateTime.now().year;
   final month = parts.length > 1 ? (int.tryParse(parts[1]) ?? 1).clamp(1, 12) : 1;
   final day = cycleStartDay.clamp(1, 28);
 
@@ -611,8 +613,11 @@ class SpaceModel {
       budgets: budgetsMap,
       recSkipped: rawSkipped.map((e) => e.toString()).toList(),
       goals: spaceGoals,
-      cycleStartDay: (int.tryParse((r['cycle_start_day'] ?? r['cycleStartDay'] ?? '1').toString()) ?? 1)
-          .clamp(1, 28),
+      cycleStartDay:
+          (int.tryParse((r['cycle_start_day'] ?? r['cycleStartDay'] ?? '1').toString()) ?? 1).clamp(
+            1,
+            28,
+          ),
     );
   }
 
