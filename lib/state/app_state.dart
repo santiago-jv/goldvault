@@ -16,12 +16,22 @@ class CloudSnapshot {
   final List<Map<String, dynamic>> goals;
   final List<Map<String, dynamic>> movements;
   final Map<String, dynamic>? profile;
+  final List<Map<String, dynamic>> accounts;
+  final List<Map<String, dynamic>> creditCards;
+  final List<Map<String, dynamic>> loans;
+  final List<Map<String, dynamic>> recurring;
+  final double? fxRateUsdCop;
 
   const CloudSnapshot({
     required this.spaces,
     required this.goals,
     required this.movements,
     this.profile,
+    this.accounts = const [],
+    this.creditCards = const [],
+    this.loans = const [],
+    this.recurring = const [],
+    this.fxRateUsdCop,
   });
 }
 
@@ -140,6 +150,21 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList(),
       profile: data['profile'] != null ? Map<String, dynamic>.from(data['profile'] as Map) : null,
+      accounts: (data['accounts'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+      creditCards: (data['credit_cards'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+      loans: (data['loans'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+      recurring: (data['recurring'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+      fxRateUsdCop: data['fx_rate_usd_cop'] != null
+          ? double.tryParse(data['fx_rate_usd_cop'].toString())
+          : null,
     );
   }
 
@@ -306,6 +331,10 @@ class GoldVaultState extends ChangeNotifier {
   Map<String, SpaceModel> spaces = {};
   String curSpaceId = 'space_main';
   List<MovementModel> movements = [];
+  List<AccountItem> accounts = [];
+  List<CreditCardItem> creditCards = [];
+  List<LoanItem> loans = [];
+  List<RecurringItem> recurring = [];
   String ym = currentYm();
   String movFilter = 'all';
   String movQuery = '';
@@ -360,14 +389,42 @@ class GoldVaultState extends ChangeNotifier {
 
   List<MovementModel> get spaceMovements => movements.where((m) => m.space == curSpace.id).toList();
 
-  List<MovementModel> get monthMovements =>
-      spaceMovements.where((m) => m.date.startsWith(ym)).toList();
+  List<AccountItem> get spaceAccounts => accounts.where((a) => a.spaceId == curSpace.id).toList();
+
+  List<CreditCardItem> get spaceCreditCards =>
+      creditCards.where((c) => c.spaceId == curSpace.id).toList();
+
+  List<LoanItem> get spaceLoans => loans.where((l) => l.spaceId == curSpace.id).toList();
+
+  List<RecurringItem> get spaceRecurring =>
+      recurring.where((r) => r.spaceId == curSpace.id && r.active).toList();
+
+  bool get usesCustomCycle => curSpace.cycleStartDay > 1;
+
+  (String, String) get activeCycleRange => cycleRangeForYm(ym, curSpace.cycleStartDay);
+
+  String get cycleFrom => activeCycleRange.$1;
+  String get cycleTo => activeCycleRange.$2;
+
+  List<MovementModel> get monthMovements {
+    final (fromDate, toDate) = activeCycleRange;
+    return spaceMovements
+        .where((m) => m.date.compareTo(fromDate) >= 0 && m.date.compareTo(toDate) <= 0)
+        .toList();
+  }
 
   List<MovementModel> get activeMonthMovements =>
       monthMovements.where((m) => m.status != 'cancelled').toList();
 
-  int get monthIncome =>
-      activeMonthMovements.where((m) => m.type == 'income').fold(0, (a, x) => a + x.amount);
+  int get monthIncome => activeMonthMovements
+      .where((m) => m.type == 'income' && m.status == 'paid')
+      .fold(0, (a, x) => a + x.amount);
+
+  List<MovementModel> get pendingIncomeMovements => activeMonthMovements
+      .where((m) => m.type == 'income' && (m.status == 'pending' || m.status == 'planned'))
+      .toList();
+
+  int get pendingIncomeTotal => pendingIncomeMovements.fold(0, (a, x) => a + x.amount);
 
   int get monthExpense =>
       activeMonthMovements.where((m) => m.type == 'expense').fold(0, (a, x) => a + x.amount);
@@ -375,10 +432,74 @@ class GoldVaultState extends ChangeNotifier {
   int get monthSaving =>
       activeMonthMovements.where((m) => m.type == 'saving').fold(0, (a, x) => a + x.amount);
 
+  int get monthDebtPayments => activeMonthMovements
+      .where((m) => m.status == 'paid' && (m.type == 'card_payment' || m.type == 'loan_payment'))
+      .fold(0, (a, x) => a + x.amount);
+
+  int get scheduledLoanPaymentsTotal {
+    final (fromDate, toDate) = activeCycleRange;
+    var total = 0.0;
+    for (final ln in spaceLoans) {
+      if (ln.balance <= 0) continue;
+      final due = ln.nextDueDate;
+      final cuota = ln.cuota;
+      if (due != null &&
+          cuota != null &&
+          cuota > 0 &&
+          due.compareTo(fromDate) >= 0 &&
+          due.compareTo(toDate) <= 0) {
+        total += cuota;
+      }
+    }
+    return total.round();
+  }
+
+  int get openingBalance {
+    final fromDate = cycleFrom;
+    var sum = 0;
+    for (final m in spaceMovements) {
+      if (m.status != 'paid' || m.date.compareTo(fromDate) >= 0) continue;
+      if (m.type == 'income') {
+        sum += m.amount;
+      } else if (m.type == 'expense' ||
+          m.type == 'saving' ||
+          m.type == 'card_payment' ||
+          m.type == 'loan_payment') {
+        sum -= m.amount;
+      }
+    }
+    return sum;
+  }
+
   int get monthAvailable => monthIncome - monthExpense - monthSaving;
 
-  List<MovementModel> get pendingMovements =>
-      activeMonthMovements.where((m) => m.status == 'pending' && m.type != 'income').toList();
+  int get monthCommitted =>
+      monthExpense + monthSaving + monthDebtPayments + scheduledLoanPaymentsTotal;
+
+  int get monthFreeCash => monthIncome - monthCommitted;
+
+  int get totalLiquidBalanceCop {
+    var total = 0.0;
+    for (final a in spaceAccounts) {
+      total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+    }
+    return total.round();
+  }
+
+  int get totalDebtCop {
+    var total = 0.0;
+    for (final c in spaceCreditCards) {
+      total += c.currency == 'USD' ? c.currentBalance * fxRate : c.currentBalance;
+    }
+    for (final l in spaceLoans) {
+      total += l.currency == 'USD' ? l.balance * fxRate : l.balance;
+    }
+    return total.round();
+  }
+
+  List<MovementModel> get pendingMovements => activeMonthMovements
+      .where((m) => (m.status == 'pending' || m.status == 'planned') && m.type != 'income')
+      .toList();
 
   List<MovementModel> get unreviewedBankMovements =>
       spaceMovements
@@ -746,10 +867,18 @@ class GoldVaultState extends ChangeNotifier {
     _pendingOps.clear();
     spaces.clear();
     movements.clear();
+    accounts.clear();
+    creditCards.clear();
+    loans.clear();
+    recurring.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('gv_cache_spaces');
       await prefs.remove('gv_cache_movements');
+      await prefs.remove('gv_cache_accounts');
+      await prefs.remove('gv_cache_credit_cards');
+      await prefs.remove('gv_cache_loans');
+      await prefs.remove('gv_cache_recurring');
       await prefs.remove(_pendingOpsKey);
     } catch (_) {}
     notifyListeners();
@@ -776,6 +905,30 @@ class GoldVaultState extends ChangeNotifier {
             .map((e) => MovementModel.fromRow(Map<String, dynamic>.from(e as Map)))
             .toList();
       }
+      final acctsRaw = prefs.getString('gv_cache_accounts');
+      if (acctsRaw != null) {
+        accounts = (jsonDecode(acctsRaw) as List)
+            .map((e) => AccountItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+      final cardsRaw = prefs.getString('gv_cache_credit_cards');
+      if (cardsRaw != null) {
+        creditCards = (jsonDecode(cardsRaw) as List)
+            .map((e) => CreditCardItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+      final loansRaw = prefs.getString('gv_cache_loans');
+      if (loansRaw != null) {
+        loans = (jsonDecode(loansRaw) as List)
+            .map((e) => LoanItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+      final recRaw = prefs.getString('gv_cache_recurring');
+      if (recRaw != null) {
+        recurring = (jsonDecode(recRaw) as List)
+            .map((e) => RecurringItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
     } catch (_) {}
   }
 
@@ -791,6 +944,22 @@ class GoldVaultState extends ChangeNotifier {
       await prefs.setString(
         'gv_cache_movements',
         jsonEncode(movements.map((m) => m.toRow()).toList()),
+      );
+      await prefs.setString(
+        'gv_cache_accounts',
+        jsonEncode(accounts.map((a) => a.toJson()).toList()),
+      );
+      await prefs.setString(
+        'gv_cache_credit_cards',
+        jsonEncode(creditCards.map((c) => c.toJson()).toList()),
+      );
+      await prefs.setString(
+        'gv_cache_loans',
+        jsonEncode(loans.map((l) => l.toJson()).toList()),
+      );
+      await prefs.setString(
+        'gv_cache_recurring',
+        jsonEncode(recurring.map((r) => r.toJson()).toList()),
       );
       await prefs.setString('gv_cur_space', curSpaceId);
     } catch (_) {}
@@ -984,6 +1153,13 @@ class GoldVaultState extends ChangeNotifier {
 
       spaces = remoteSpaces;
       movements = remoteMovs;
+      accounts = snapshot.accounts.map(AccountItem.fromJson).toList();
+      creditCards = snapshot.creditCards.map(CreditCardItem.fromJson).toList();
+      loans = snapshot.loans.map(LoanItem.fromJson).toList();
+      recurring = snapshot.recurring.map(RecurringItem.fromJson).toList();
+      if (snapshot.fxRateUsdCop != null && snapshot.fxRateUsdCop! > 0) {
+        fxRate = snapshot.fxRateUsdCop!;
+      }
       if (spaces.isNotEmpty && !spaces.containsKey(curSpaceId)) {
         curSpaceId = spaces.keys.first;
       }

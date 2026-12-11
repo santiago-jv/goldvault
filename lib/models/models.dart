@@ -40,6 +40,47 @@ String formatMoney(num val) {
   return '\$${fmt.format(rounded)}';
 }
 
+String formatCurrency(num val, String currency) {
+  if (currency.toUpperCase() == 'USD') {
+    final abs = val.abs();
+    final sign = val < 0 ? '−' : '';
+    final formatted = NumberFormat('#,##0.00', 'en_US').format(abs);
+    return '${sign}US\$$formatted';
+  }
+  return formatMoney(val);
+}
+
+(String, String) cycleRangeForYm(String ym, int cycleStartDay) {
+  final parts = ym.split('-');
+  final year = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? DateTime.now().year) : DateTime.now().year;
+  final month = parts.length > 1 ? (int.tryParse(parts[1]) ?? 1).clamp(1, 12) : 1;
+  final day = cycleStartDay.clamp(1, 28);
+
+  String fmtDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  if (day <= 1) {
+    final start = DateTime(year, month, 1);
+    final end = DateTime(year, month + 1, 0);
+    return (fmtDate(start), fmtDate(end));
+  }
+  final start = DateTime(year, month, day);
+  final nextStart = DateTime(year, month + 1, day);
+  final end = nextStart.subtract(const Duration(days: 1));
+  return (fmtDate(start), fmtDate(end));
+}
+
+String shortDateEs(String iso) {
+  final parts = iso.split('-');
+  if (parts.length < 3) return iso;
+  final m = (int.tryParse(parts[1]) ?? 1).clamp(1, 12);
+  final d = int.tryParse(parts[2]) ?? 1;
+  return '$d ${kMonthsEs[m - 1].substring(0, 3)}';
+}
+
+String cycleRangeLabel(String fromIso, String toIso) =>
+    '${shortDateEs(fromIso)} – ${shortDateEs(toIso)}';
+
 String formatCompact(num val) {
   final n = val.round();
   final sign = n < 0 ? '−' : '';
@@ -206,6 +247,232 @@ class ApiKeyItem {
   }
 }
 
+class AccountItem {
+  final String id;
+  final String spaceId;
+  final String name;
+  final String type; // 'bank' | 'savings' | 'wallet' | 'cash'
+  final String currency; // 'COP' | 'USD'
+  final double balance;
+  final String? balanceAsOf;
+
+  const AccountItem({
+    required this.id,
+    required this.spaceId,
+    required this.name,
+    required this.type,
+    required this.currency,
+    required this.balance,
+    this.balanceAsOf,
+  });
+
+  factory AccountItem.fromJson(Map<String, dynamic> j) => AccountItem(
+    id: (j['id'] ?? '').toString(),
+    spaceId: (j['space_id'] ?? 'space_main').toString(),
+    name: (j['name'] ?? '').toString(),
+    type: (j['type'] ?? 'bank').toString(),
+    currency: (j['currency'] ?? 'COP').toString().toUpperCase(),
+    balance: double.tryParse(j['balance']?.toString() ?? '0') ?? 0.0,
+    balanceAsOf: j['balance_as_of']?.toString(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'space_id': spaceId,
+    'name': name,
+    'type': type,
+    'currency': currency,
+    'balance': balance,
+    'balance_as_of': balanceAsOf,
+  };
+}
+
+class CreditCardItem {
+  final String id;
+  final String spaceId;
+  final String name;
+  final double limit;
+  final double statementBalance;
+  final double currentBalance;
+  final int? cutDay;
+  final int? dueDay;
+  final double minimumPayment;
+  final String currency;
+
+  const CreditCardItem({
+    required this.id,
+    required this.spaceId,
+    required this.name,
+    required this.limit,
+    required this.statementBalance,
+    required this.currentBalance,
+    this.cutDay,
+    this.dueDay,
+    required this.minimumPayment,
+    required this.currency,
+  });
+
+  factory CreditCardItem.fromJson(Map<String, dynamic> j) => CreditCardItem(
+    id: (j['id'] ?? '').toString(),
+    spaceId: (j['space_id'] ?? 'space_main').toString(),
+    name: (j['name'] ?? '').toString(),
+    limit: double.tryParse((j['limit'] ?? j['credit_limit'])?.toString() ?? '0') ?? 0.0,
+    statementBalance: double.tryParse(j['statement_balance']?.toString() ?? '0') ?? 0.0,
+    currentBalance: double.tryParse(j['current_balance']?.toString() ?? '0') ?? 0.0,
+    cutDay: j['cut_day'] != null ? int.tryParse(j['cut_day'].toString()) : null,
+    dueDay: j['due_day'] != null ? int.tryParse(j['due_day'].toString()) : null,
+    minimumPayment: double.tryParse(j['minimum_payment']?.toString() ?? '0') ?? 0.0,
+    currency: (j['currency'] ?? 'COP').toString().toUpperCase(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'space_id': spaceId,
+    'name': name,
+    'limit': limit,
+    'statement_balance': statementBalance,
+    'current_balance': currentBalance,
+    'cut_day': cutDay,
+    'due_day': dueDay,
+    'minimum_payment': minimumPayment,
+    'currency': currency,
+  };
+}
+
+class LoanItem {
+  final String id;
+  final String spaceId;
+  final String name;
+  final double principal;
+  final double balance;
+  final String currency;
+  final double? annualRate;
+  final int? termMonths;
+  final double? cuota;
+  final String? firstDueDate;
+  final int? paymentDay;
+  final String? account;
+  final int paidCount;
+  final int? remainingInstallments;
+  final String? nextDueDate;
+  final String? notes;
+
+  const LoanItem({
+    required this.id,
+    required this.spaceId,
+    required this.name,
+    required this.principal,
+    required this.balance,
+    required this.currency,
+    this.annualRate,
+    this.termMonths,
+    this.cuota,
+    this.firstDueDate,
+    this.paymentDay,
+    this.account,
+    required this.paidCount,
+    this.remainingInstallments,
+    this.nextDueDate,
+    this.notes,
+  });
+
+  factory LoanItem.fromJson(Map<String, dynamic> j) => LoanItem(
+    id: (j['id'] ?? '').toString(),
+    spaceId: (j['space_id'] ?? 'space_main').toString(),
+    name: (j['name'] ?? '').toString(),
+    principal: double.tryParse(j['principal']?.toString() ?? '0') ?? 0.0,
+    balance: double.tryParse((j['balance'] ?? j['outstanding'])?.toString() ?? '0') ?? 0.0,
+    currency: (j['currency'] ?? 'COP').toString().toUpperCase(),
+    annualRate: j['annual_rate'] != null ? double.tryParse(j['annual_rate'].toString()) : null,
+    termMonths: j['term_months'] != null ? int.tryParse(j['term_months'].toString()) : null,
+    cuota: j['cuota'] != null ? double.tryParse(j['cuota'].toString()) : null,
+    firstDueDate: j['first_due_date']?.toString(),
+    paymentDay: j['payment_day'] != null ? int.tryParse(j['payment_day'].toString()) : null,
+    account: j['account']?.toString(),
+    paidCount: int.tryParse(j['paid_count']?.toString() ?? '0') ?? 0,
+    remainingInstallments: j['remaining_installments'] != null
+        ? int.tryParse(j['remaining_installments'].toString())
+        : null,
+    nextDueDate: (j['next_due_date'] ?? j['next_due'])?.toString(),
+    notes: j['notes']?.toString(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'space_id': spaceId,
+    'name': name,
+    'principal': principal,
+    'balance': balance,
+    'currency': currency,
+    'annual_rate': annualRate,
+    'term_months': termMonths,
+    'cuota': cuota,
+    'first_due_date': firstDueDate,
+    'payment_day': paymentDay,
+    'account': account,
+    'paid_count': paidCount,
+    'remaining_installments': remainingInstallments,
+    'next_due_date': nextDueDate,
+    'notes': notes,
+  };
+}
+
+class RecurringItem {
+  final String id;
+  final String spaceId;
+  final String desc;
+  final int amount;
+  final String category;
+  final String? account;
+  final String? creditCard;
+  final int day;
+  final bool active;
+  final String? nextDueDate;
+  final String? lastPaidDate;
+
+  const RecurringItem({
+    required this.id,
+    required this.spaceId,
+    required this.desc,
+    required this.amount,
+    required this.category,
+    this.account,
+    this.creditCard,
+    required this.day,
+    required this.active,
+    this.nextDueDate,
+    this.lastPaidDate,
+  });
+
+  factory RecurringItem.fromJson(Map<String, dynamic> j) => RecurringItem(
+    id: (j['id'] ?? '').toString(),
+    spaceId: (j['space_id'] ?? 'space_main').toString(),
+    desc: (j['desc'] ?? '').toString(),
+    amount: (num.tryParse(j['amount']?.toString() ?? '0') ?? 0).round(),
+    category: (j['category'] ?? 'Otros').toString(),
+    account: j['account']?.toString(),
+    creditCard: j['credit_card']?.toString(),
+    day: int.tryParse(j['day']?.toString() ?? '1') ?? 1,
+    active: j['active'] != false,
+    nextDueDate: j['next_due_date']?.toString(),
+    lastPaidDate: j['last_paid_date']?.toString(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'space_id': spaceId,
+    'desc': desc,
+    'amount': amount,
+    'category': category,
+    'account': account,
+    'credit_card': creditCard,
+    'day': day,
+    'active': active,
+    'next_due_date': nextDueDate,
+    'last_paid_date': lastPaidDate,
+  };
+}
+
 class SpaceModel {
   String id;
   String name;
@@ -218,6 +485,7 @@ class SpaceModel {
   Map<String, int> budgets;
   List<String> recSkipped;
   List<GoalItem> goals;
+  int cycleStartDay;
 
   SpaceModel({
     required this.id,
@@ -231,6 +499,7 @@ class SpaceModel {
     required this.budgets,
     required this.recSkipped,
     required this.goals,
+    this.cycleStartDay = 1,
   }) : creditCards = creditCards ?? [];
 
   String iconForCategory(String? catName) {
@@ -342,6 +611,8 @@ class SpaceModel {
       budgets: budgetsMap,
       recSkipped: rawSkipped.map((e) => e.toString()).toList(),
       goals: spaceGoals,
+      cycleStartDay: (int.tryParse((r['cycle_start_day'] ?? r['cycleStartDay'] ?? '1').toString()) ?? 1)
+          .clamp(1, 28),
     );
   }
 
@@ -356,6 +627,7 @@ class SpaceModel {
     'frequents': frequents.map((f) => f.toJson()).toList(),
     'budgets': budgets,
     'rec_skipped': recSkipped,
+    'cycle_start_day': cycleStartDay,
   };
 }
 
@@ -379,24 +651,34 @@ class MovementModel {
   String id;
   String space;
   String date;
-  String type; // 'expense' | 'saving' | 'income'
+  String? dueDate;
+  String type; // 'expense' | 'saving' | 'income' | 'transfer' | 'adjustment' | 'card_payment' | 'loan_payment'
   String desc;
   int amount;
   String? category;
   String? account;
   String paymentMethod; // 'account' | 'credit_card'
-  String status; // 'paid' | 'pending' | 'cancelled'
+  String status; // 'paid' | 'pending' | 'planned' | 'cancelled'
   String? goalId;
   String? source;
+  String? externalRef;
+  Map<String, dynamic>? installments;
   FxInfo? fx;
   String? autoBank;
   String? autoRaw;
   bool autoReviewed;
 
+  bool get isSpecializedType =>
+      type == 'transfer' ||
+      type == 'adjustment' ||
+      type == 'card_payment' ||
+      type == 'loan_payment';
+
   MovementModel({
     required this.id,
     required this.space,
     required this.date,
+    this.dueDate,
     required this.type,
     required this.desc,
     required this.amount,
@@ -406,6 +688,8 @@ class MovementModel {
     this.status = 'paid',
     this.goalId,
     this.source,
+    this.externalRef,
+    this.installments,
     this.fx,
     this.autoBank,
     this.autoRaw,
@@ -428,6 +712,7 @@ class MovementModel {
       id: (r['id'] ?? genId('mv')).toString(),
       space: (r['space_id'] ?? r['space'] ?? 'space_main').toString(),
       date: (r['date'] ?? todayIso()).toString(),
+      dueDate: (r['due_date'] ?? r['dueDate'])?.toString(),
       type: (r['type'] ?? 'expense').toString(),
       desc: (r['desc'] ?? '').toString(),
       amount: (num.tryParse(r['amount']?.toString() ?? '0') ?? 0).round(),
@@ -437,6 +722,10 @@ class MovementModel {
       status: (r['status'] ?? 'paid').toString(),
       goalId: (r['goal_id'] ?? r['goalId'])?.toString(),
       source: r['source']?.toString(),
+      externalRef: (r['external_ref'] ?? r['externalRef'])?.toString(),
+      installments: r['installments'] is Map
+          ? Map<String, dynamic>.from(r['installments'] as Map)
+          : null,
       fx: fxInfo,
       autoBank: (r['auto_bank'] ?? r['autoBank'])?.toString(),
       autoRaw: (r['auto_raw'] ?? r['autoRaw'])?.toString(),
@@ -448,6 +737,7 @@ class MovementModel {
     'id': id,
     'space_id': space,
     'date': date,
+    if (dueDate != null) 'due_date': dueDate,
     'type': type,
     'desc': desc.isEmpty ? null : desc,
     'amount': amount,
@@ -457,6 +747,7 @@ class MovementModel {
     'status': status,
     'goal_id': goalId,
     'source': source,
+    if (externalRef != null) 'external_ref': externalRef,
     'orig_currency': fx?.ccy,
     'orig_amount': fx?.amount,
     'fx_rate': fx?.rate,

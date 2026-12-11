@@ -597,11 +597,82 @@ class GVMovementRow extends StatelessWidget {
     final c = GVColors.of(context);
     final isInc = movement.type == 'income';
     final isSav = movement.type == 'saving';
-    final amtColor = isInc ? c.green : (isSav ? c.blue : c.txt);
-    final sign = isInc ? '+' : '−';
-    final sub = isInc
-        ? (movement.source ?? 'Ingreso')
-        : (isSav ? state.goalName(movement.goalId) : (movement.category ?? 'Otros'));
+    final isTransfer = movement.type == 'transfer';
+    final isAdjustment = movement.type == 'adjustment';
+    final isCardPay = movement.type == 'card_payment';
+    final isLoanPay = movement.type == 'loan_payment';
+
+    final Color amtColor;
+    final String sign;
+    final String sub;
+    final Color iconBg;
+    final Color iconBorder;
+    final Widget iconWidget;
+
+    if (isInc) {
+      amtColor = c.green;
+      sign = '+';
+      sub = movement.source ?? 'Ingreso';
+      iconBg = c.green.withValues(alpha: 0.12);
+      iconBorder = c.green.withValues(alpha: 0.22);
+      iconWidget = Icon(Icons.south_west_rounded, size: 18, color: c.green);
+    } else if (isSav) {
+      amtColor = c.blue;
+      sign = '−';
+      sub = state.goalName(movement.goalId).isNotEmpty ? state.goalName(movement.goalId) : 'Ahorro';
+      iconBg = c.blue.withValues(alpha: 0.12);
+      iconBorder = c.blue.withValues(alpha: 0.22);
+      iconWidget = Icon(Icons.savings_outlined, size: 18, color: c.blue);
+    } else if (isTransfer) {
+      amtColor = c.blue;
+      sign = '⇄ ';
+      sub = 'Transferencia';
+      iconBg = c.blue.withValues(alpha: 0.12);
+      iconBorder = c.blue.withValues(alpha: 0.22);
+      iconWidget = Icon(Icons.swap_horiz_rounded, size: 18, color: c.blue);
+    } else if (isAdjustment) {
+      amtColor = c.mut;
+      sign = '± ';
+      sub = 'Ajuste de saldo';
+      iconBg = c.card2;
+      iconBorder = c.line;
+      iconWidget = Icon(Icons.tune_rounded, size: 18, color: c.mut);
+    } else if (isCardPay) {
+      amtColor = c.acc;
+      sign = '→ ';
+      sub = 'Pago tarjeta';
+      iconBg = c.acc.withValues(alpha: 0.12);
+      iconBorder = c.acc.withValues(alpha: 0.24);
+      iconWidget = Icon(Icons.credit_card_rounded, size: 18, color: c.acc);
+    } else if (isLoanPay) {
+      amtColor = c.acc;
+      sign = '→ ';
+      sub = 'Pago préstamo';
+      iconBg = c.acc.withValues(alpha: 0.12);
+      iconBorder = c.acc.withValues(alpha: 0.24);
+      iconWidget = Icon(Icons.account_balance_rounded, size: 18, color: c.acc);
+    } else {
+      amtColor = c.txt;
+      sign = '−';
+      sub = movement.category ?? 'Otros';
+      iconBg = c.card2;
+      iconBorder = c.line;
+      iconWidget = Icon(categoryIconData(movement.category), size: 18, color: c.txt);
+    }
+
+    final showStatusBadge = !isInc || movement.status != 'paid';
+    final statusLabel = switch (movement.status) {
+      'paid' => 'Pagado',
+      'planned' => 'Planeado',
+      'cancelled' => 'Cancelado',
+      _ => 'Pendiente',
+    };
+    final statusColor = switch (movement.status) {
+      'paid' => c.green,
+      'planned' => c.blue,
+      'cancelled' => c.mut,
+      _ => c.amber,
+    };
 
     final rowContent = InkWell(
       onTap: onTap,
@@ -614,17 +685,9 @@ class GVMovementRow extends StatelessWidget {
               children: [
                 GVSquircleIcon(
                   size: 40,
-                  backgroundColor: isInc
-                      ? c.green.withValues(alpha: 0.12)
-                      : (isSav ? c.blue.withValues(alpha: 0.12) : c.card2),
-                  borderColor: isInc
-                      ? c.green.withValues(alpha: 0.22)
-                      : (isSav ? c.blue.withValues(alpha: 0.22) : c.line),
-                  child: isInc
-                      ? Icon(Icons.south_west_rounded, size: 18, color: c.green)
-                      : isSav
-                      ? Icon(Icons.savings_outlined, size: 18, color: c.blue)
-                      : Icon(categoryIconData(movement.category), size: 18, color: c.txt),
+                  backgroundColor: iconBg,
+                  borderColor: iconBorder,
+                  child: iconWidget,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -681,14 +744,14 @@ class GVMovementRow extends StatelessWidget {
                       '$sign${formatMoney(movement.amount)}',
                       style: GVTxt.body(c, weight: FontWeight.w600, color: amtColor, tabular: true),
                     ),
-                    if (!isInc) ...[
+                    if (showStatusBadge) ...[
                       const SizedBox(height: 4),
                       AnimatedSwitcher(
                         duration: GVMotion.fast,
                         child: GVPillBadge(
                           key: ValueKey<String>(movement.status),
-                          label: movement.status == 'paid' ? 'Pagado' : 'Pendiente',
-                          color: movement.status == 'paid' ? c.green : c.amber,
+                          label: statusLabel,
+                          color: statusColor,
                         ),
                       ),
                     ],
@@ -706,7 +769,7 @@ class GVMovementRow extends StatelessWidget {
       ),
     );
 
-    final canTogglePaid = !isInc;
+    final canTogglePaid = !isInc || movement.status != 'paid';
     return Dismissible(
       key: ValueKey<String>('mv-row-${movement.id}'),
       direction: canTogglePaid ? DismissDirection.horizontal : DismissDirection.endToStart,

@@ -17,11 +17,15 @@ class MovementsTab extends StatelessWidget {
     final c = GVColors.of(context);
     var list = state.monthMovements.toList()..sort((a, b) => b.date.compareTo(a.date));
     if (state.movFilter != 'all') {
-      list = list
-          .where(
-            (x) => state.movFilter == 'pending' ? x.status == 'pending' : x.type == state.movFilter,
-          )
-          .toList();
+      list = list.where((x) {
+        if (state.movFilter == 'pending') {
+          return x.status == 'pending' || x.status == 'planned';
+        }
+        if (state.movFilter == 'other') {
+          return x.isSpecializedType;
+        }
+        return x.type == state.movFilter;
+      }).toList();
     }
     if (state.movQuery.trim().isNotEmpty) {
       final nq = normText(state.movQuery);
@@ -42,6 +46,7 @@ class MovementsTab extends StatelessWidget {
       ('saving', 'Ahorros'),
       ('income', 'Ingresos'),
       ('pending', 'Pendientes'),
+      ('other', 'Pagos / Transf.'),
     ];
 
     return ListView(
@@ -50,7 +55,19 @@ class MovementsTab extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(child: Text('Movimientos', style: GVTxt.h1(c))),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Movimientos', style: GVTxt.h1(c)),
+                  if (state.usesCustomCycle)
+                    Text(
+                      'Ciclo ${cycleRangeLabel(state.cycleFrom, state.cycleTo)}',
+                      style: GVTxt.xs(c, color: c.mut),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(width: 8),
             GVMonthStepper(ym: state.ym, onShift: state.shiftMonth),
           ],

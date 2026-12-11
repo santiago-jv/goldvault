@@ -93,18 +93,32 @@ class _MovementSheetState extends State<MovementSheet> {
               ),
             ),
 
-            // Movement type segmented control
-            GVSegmentedControl<String>(
-              value: type,
-              items: const [('expense', 'Gasto'), ('saving', 'Ahorro'), ('income', 'Ingreso')],
-              onChanged: (next) => setState(() {
-                type = next;
-                if (next == 'income' && paymentMethod == 'credit_card') {
-                  paymentMethod = 'account';
-                  account = sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo';
-                }
-              }),
-            ),
+            // Movement type segmented control (preserve specialized API ledger types)
+            if (const ['transfer', 'adjustment', 'card_payment', 'loan_payment'].contains(type))
+              Center(
+                child: GVPillBadge(
+                  label: switch (type) {
+                    'transfer' => 'Transferencia entre cuentas',
+                    'adjustment' => 'Ajuste de saldo',
+                    'card_payment' => 'Pago de tarjeta de crédito',
+                    'loan_payment' => 'Pago de préstamo',
+                    _ => type,
+                  },
+                  color: c.blue,
+                ),
+              )
+            else
+              GVSegmentedControl<String>(
+                value: type,
+                items: const [('expense', 'Gasto'), ('saving', 'Ahorro'), ('income', 'Ingreso')],
+                onChanged: (next) => setState(() {
+                  type = next;
+                  if (next == 'income' && paymentMethod == 'credit_card') {
+                    paymentMethod = 'account';
+                    account = sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo';
+                  }
+                }),
+              ),
             const SizedBox(height: 16),
 
             // Currency toggle and hero numeric amount input
@@ -236,7 +250,7 @@ class _MovementSheetState extends State<MovementSheet> {
                   return _selectPill(c, g.name, on, () => setState(() => goalId = g.id));
                 }).toList(),
               ),
-            ] else ...[
+            ] else if (type == 'income') ...[
               Text(
                 'FUENTE DE INGRESO',
                 style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
@@ -251,6 +265,23 @@ class _MovementSheetState extends State<MovementSheet> {
                 }).toList(),
               ),
             ],
+            const SizedBox(height: 14),
+
+            // Status selector (paid / pending / planned)
+            Text(
+              'ESTADO',
+              style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+            ),
+            const SizedBox(height: 8),
+            GVSegmentedControl<String>(
+              value: const ['paid', 'pending', 'planned'].contains(status) ? status : 'paid',
+              items: const [
+                ('paid', 'Pagado'),
+                ('pending', 'Pendiente'),
+                ('planned', 'Planeado'),
+              ],
+              onChanged: (next) => setState(() => status = next),
+            ),
             const SizedBox(height: 16),
 
             // Payment method selector: bank account or credit card
@@ -327,15 +358,18 @@ class _MovementSheetState extends State<MovementSheet> {
                   id: widget.editing?.id ?? genId('mv'),
                   space: sp.id,
                   date: date,
+                  dueDate: widget.editing?.dueDate,
                   type: type,
                   desc: descCtrl.text.trim(),
                   amount: finalCop,
-                  category: type == 'expense' ? category : null,
+                  category: type == 'expense' ? category : widget.editing?.category,
                   account: effectiveAccount,
                   paymentMethod: effectiveMethod,
-                  status: type == 'income' ? 'paid' : status,
+                  status: status,
                   goalId: type == 'saving' ? goalId : null,
-                  source: type == 'income' ? source : null,
+                  source: type == 'income' ? source : widget.editing?.source,
+                  externalRef: widget.editing?.externalRef,
+                  installments: widget.editing?.installments,
                   fx: currency == 'USD'
                       ? FxInfo(ccy: 'USD', amount: rawAmt, rate: widget.state.fxRate)
                       : widget.editing?.fx,

@@ -95,7 +95,42 @@ class _HomeTabState extends State<HomeTab> {
 
           // 2. Open, Calm Balance Hero (Revolut / Copilot / Apple Wallet style)
           _buildCalmHero(context, c, st),
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
+
+          // 2b. Real Ledger Snapshot (Liquid Balance vs Total Debt)
+          if (st.spaceAccounts.isNotEmpty ||
+              st.spaceCreditCards.isNotEmpty ||
+              st.spaceLoans.isNotEmpty) ...[
+            _buildLedgerSnapshot(c, st),
+            const SizedBox(height: 22),
+          ],
+
+          // 2c. Pending Income (only when non-empty)
+          if (st.pendingIncomeMovements.isNotEmpty) ...[
+            _sectionLabel(
+              c,
+              'Ingresos por recibir',
+              trailing: GVPillBadge(
+                label: formatMoney(st.pendingIncomeTotal),
+                color: c.green,
+              ),
+            ),
+            const SizedBox(height: 8),
+            GVCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Column(
+                children: st.pendingIncomeMovements.take(4).toList().asMap().entries.map((entry) {
+                  return GVMovementRow(
+                    state: st,
+                    movement: entry.value,
+                    onTap: () => widget.onOpenSheet(editing: entry.value),
+                    showDivider: entry.key < st.pendingIncomeMovements.take(4).length - 1,
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 22),
+          ],
 
           // 3. Pending payments (only when non-empty)
           if (pend.isNotEmpty) ...[
@@ -253,7 +288,9 @@ class _HomeTabState extends State<HomeTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Disponible este mes',
+            st.usesCustomCycle
+                ? 'Disponible ciclo (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
+                : 'Disponible este mes',
             style: GVTxt.sm(c, weight: FontWeight.w500, color: c.mut),
           ),
           const SizedBox(height: 4),
@@ -265,6 +302,25 @@ class _HomeTabState extends State<HomeTab> {
               style: GVTxt.display(c).copyWith(fontSize: 42, letterSpacing: -1.6),
             ),
           ),
+          if (st.openingBalance != 0 || st.scheduledLoanPaymentsTotal > 0) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                if (st.openingBalance != 0)
+                  GVPillBadge(
+                    label: 'Apertura ${formatMoney(st.openingBalance)}',
+                    color: c.blue,
+                  ),
+                if (st.scheduledLoanPaymentsTotal > 0)
+                  GVPillBadge(
+                    label: 'Cuota ciclo ${formatMoney(st.scheduledLoanPaymentsTotal)}',
+                    color: c.amber,
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 18),
           // Clean inline metric strip separated by delicate hairlines
           IntrinsicHeight(
@@ -627,47 +683,319 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
+  Widget _buildLedgerSnapshot(GVColors c, GoldVaultState st) {
+    return GVCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => setState(() => _summaryTab = 'accounts'),
+                borderRadius: BorderRadius.circular(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.account_balance_wallet_outlined, size: 14, color: c.green),
+                        const SizedBox(width: 5),
+                        Text('Saldo líquido', style: GVTxt.xs(c, color: c.mut)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: GVAnimatedMoney(
+                        amount: st.totalLiquidBalanceCop,
+                        style: GVTxt.h3(c, color: c.txt),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            VerticalDivider(width: 24, thickness: 1, color: c.line),
+            Expanded(
+              child: InkWell(
+                onTap: () => setState(() => _summaryTab = 'accounts'),
+                borderRadius: BorderRadius.circular(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.credit_card_outlined, size: 14, color: c.red),
+                        const SizedBox(width: 5),
+                        Text('Deuda total', style: GVTxt.xs(c, color: c.mut)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: GVAnimatedMoney(
+                        amount: st.totalDebtCop,
+                        style: GVTxt.h3(c, color: st.totalDebtCop > 0 ? c.red : c.txt),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildAccountsView(GVColors c, GoldVaultState st, Map<String, int> byAcct) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const spacing = 10.0;
-        final tileWidth = constraints.maxWidth >= 240
-            ? (constraints.maxWidth - spacing) / 2
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: st.curSpace.accounts.map((acc) {
+    final hasLedger =
+        st.spaceAccounts.isNotEmpty || st.spaceCreditCards.isNotEmpty || st.spaceLoans.isNotEmpty;
+
+    if (!hasLedger) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 10.0;
+          final tileWidth = constraints.maxWidth >= 240
+              ? (constraints.maxWidth - spacing) / 2
+              : constraints.maxWidth;
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: st.curSpace.accounts.map((acc) {
+              return Container(
+                width: tileWidth,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.card2,
+                  borderRadius: BorderRadius.circular(GVRadius.control),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      acc,
+                      style: GVTxt.xs(c, weight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        formatMoney(byAcct[acc] ?? 0),
+                        style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          );
+        },
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (st.spaceAccounts.isNotEmpty) ...[
+          Text(
+            'CUENTAS Y AHORRO',
+            style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 10.0;
+              final tileWidth = constraints.maxWidth >= 240
+                  ? (constraints.maxWidth - spacing) / 2
+                  : constraints.maxWidth;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: st.spaceAccounts.map((acct) {
+                  final typeLabel = switch (acct.type) {
+                    'savings' => 'Ahorro',
+                    'wallet' => 'Billetera',
+                    'cash' => 'Efectivo',
+                    _ => 'Banco',
+                  };
+                  return Container(
+                    width: tileWidth,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: c.card2,
+                      borderRadius: BorderRadius.circular(GVRadius.control),
+                      border: Border.all(color: c.line),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                acct.name,
+                                style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(typeLabel, style: GVTxt.xs2(c, color: c.mut)),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formatCurrency(acct.balance, acct.currency),
+                            style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
+                          ),
+                        ),
+                        if (acct.currency == 'USD') ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
+                            style: GVTxt.xs2(c, color: c.mut),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ],
+        if (st.spaceCreditCards.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'TARJETAS DE CRÉDITO',
+            style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+          ),
+          const SizedBox(height: 8),
+          ...st.spaceCreditCards.map((card) {
+            final usedRatio = card.limit > 0
+                ? (card.currentBalance / card.limit).clamp(0.0, 1.0)
+                : 0.0;
+            final metaParts = <String>[
+              if (card.limit > 0) 'Cupo ${formatMoney(card.limit)}',
+              if (card.cutDay != null) 'Corte día ${card.cutDay}',
+              if (card.dueDay != null) 'Pago día ${card.dueDay}',
+            ];
             return Container(
-              width: tileWidth,
-              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: c.card2,
                 borderRadius: BorderRadius.circular(GVRadius.control),
+                border: Border.all(color: c.line),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    acc,
-                    style: GVTxt.xs(c, weight: FontWeight.w600),
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          card.name,
+                          style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(card.currentBalance, card.currency),
+                        style: GVTxt.body(
+                          c,
+                          weight: FontWeight.w700,
+                          color: card.currentBalance > 0 ? c.red : c.green,
+                          tabular: true,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      formatMoney(byAcct[acc] ?? 0),
-                      style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
+                  if (metaParts.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(metaParts.join(' · '), style: GVTxt.xs2(c, color: c.mut)),
+                  ],
+                  if (card.limit > 0) ...[
+                    const SizedBox(height: 6),
+                    GVAnimatedProgressBar(
+                      value: usedRatio,
+                      color: usedRatio >= 0.8 ? c.red : c.amber,
+                      height: 4,
                     ),
-                  ),
+                  ],
                 ],
               ),
             );
-          }).toList(),
-        );
-      },
+          }),
+        ],
+        if (st.spaceLoans.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'PRÉSTAMOS',
+            style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+          ),
+          const SizedBox(height: 8),
+          ...st.spaceLoans.map((loan) {
+            final paidRatio = loan.principal > 0
+                ? ((loan.principal - loan.balance) / loan.principal).clamp(0.0, 1.0)
+                : 0.0;
+            final details = <String>[
+              if (loan.cuota != null && loan.cuota! > 0) 'Cuota ${formatMoney(loan.cuota!)}',
+              if (loan.termMonths != null) '${loan.paidCount}/${loan.termMonths} cuotas',
+              if (loan.nextDueDate != null) 'Próx. ${shortDateEs(loan.nextDueDate!)}',
+            ];
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: c.card2,
+                borderRadius: BorderRadius.circular(GVRadius.control),
+                border: Border.all(color: c.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          loan.name,
+                          style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        formatCurrency(loan.balance, loan.currency),
+                        style: GVTxt.body(
+                          c,
+                          weight: FontWeight.w700,
+                          color: loan.balance > 0 ? c.red : c.green,
+                          tabular: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (details.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(details.join(' · '), style: GVTxt.xs2(c, color: c.mut)),
+                  ],
+                  const SizedBox(height: 6),
+                  GVAnimatedProgressBar(value: paidRatio, color: c.blue, height: 4),
+                ],
+              ),
+            );
+          }),
+        ],
+      ],
     );
   }
 }
