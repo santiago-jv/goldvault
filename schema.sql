@@ -357,3 +357,7 @@ ALTER TABLE public.loans
   ALTER COLUMN first_due_date DROP NOT NULL,
   ALTER COLUMN payment_day DROP NOT NULL,
   ALTER COLUMN account DROP NOT NULL;
+
+-- Persist billing cycle start day (e.g. 10 for 10th-to-9th cycle) on spaces
+ALTER TABLE public.spaces
+  ADD COLUMN IF NOT EXISTS cycle_start_day int;
