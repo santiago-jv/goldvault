@@ -21,50 +21,116 @@ class GVSpacing {
   static const double xl = 28.0;
 }
 
-/// Maps category names to crisp vector icons so Web, iOS, and Android render identically
-/// without inconsistent or monochrome platform emoji glyphs.
+/// Maps category names to crisp rounded vector icons so Web, iOS, and Android render identically
+/// with tactile Apple SF-Symbols-inspired geometry.
 IconData categoryIconData(String? category) {
   final name = (category ?? '').toLowerCase();
   if (name.contains('vivienda') || name.contains('arriendo')) {
-    return Icons.home_outlined;
+    return Icons.home_rounded;
   }
   if (name.contains('hogar')) {
-    return Icons.chair_outlined;
+    return Icons.chair_rounded;
   }
   if (name.contains('familia')) {
-    return Icons.people_outline_rounded;
+    return Icons.people_rounded;
   }
   if (name.contains('mercado') || name.contains('super')) {
-    return Icons.shopping_cart_outlined;
+    return Icons.shopping_cart_rounded;
   }
   if (name.contains('comida') || name.contains('restaurante') || name.contains('almuerzo')) {
-    return Icons.restaurant_outlined;
+    return Icons.restaurant_rounded;
   }
-  if (name.contains('transporte') || name.contains('uber') || name.contains('auto')) {
-    return Icons.directions_car_outlined;
+  if (name.contains('transporte') ||
+      name.contains('uber') ||
+      name.contains('auto') ||
+      name.contains('gasolina') ||
+      name.contains('moto')) {
+    return Icons.directions_car_rounded;
   }
-  if (name.contains('suscrip') || name.contains('servicio')) {
-    return Icons.subscriptions_outlined;
+  if (name.contains('servicio') || name.contains('internet') || name.contains('luz')) {
+    return Icons.bolt_rounded;
   }
-  if (name.contains('salud') || name.contains('farmacia') || name.contains('gym')) {
-    return Icons.favorite_outline_rounded;
+  if (name.contains('suscrip')) {
+    return Icons.subscriptions_rounded;
+  }
+  if (name.contains('salud') ||
+      name.contains('farmacia') ||
+      name.contains('gym') ||
+      name.contains('pila')) {
+    return Icons.favorite_rounded;
   }
   if (name.contains('educa') || name.contains('libro')) {
-    return Icons.school_outlined;
+    return Icons.school_rounded;
   }
   if (name.contains('ocio') || name.contains('entreten')) {
-    return Icons.celebration_outlined;
+    return Icons.celebration_rounded;
   }
   if (name.contains('ropa') || name.contains('calzado')) {
-    return Icons.checkroom_outlined;
+    return Icons.checkroom_rounded;
   }
-  if (name.contains('deuda') || name.contains('tarjeta') || name.contains('crédito')) {
-    return Icons.credit_card_outlined;
+  if (name.contains('deuda') ||
+      name.contains('tarjeta') ||
+      name.contains('crédito') ||
+      name.contains('credito')) {
+    return Icons.credit_card_rounded;
   }
   if (name.contains('regalo')) {
-    return Icons.card_giftcard_outlined;
+    return Icons.card_giftcard_rounded;
   }
-  return Icons.category_outlined;
+  return Icons.grid_view_rounded;
+}
+
+/// Maps category names to representative Apple HIG System Colors (adapted for dark & light themes).
+Color categoryColor(String? category, GVColors c) {
+  final name = (category ?? '').toLowerCase();
+  final d = c.isDark;
+  if (name.contains('mercado') || name.contains('super')) {
+    return d ? const Color(0xFF30D158) : const Color(0xFF16A34A); // Apple Green
+  }
+  if (name.contains('comida') || name.contains('restaurante') || name.contains('almuerzo')) {
+    return d ? const Color(0xFFFF9F0A) : const Color(0xFFEA580C); // Apple Orange
+  }
+  if (name.contains('transporte') ||
+      name.contains('uber') ||
+      name.contains('auto') ||
+      name.contains('gasolina') ||
+      name.contains('moto')) {
+    return d ? const Color(0xFF0A84FF) : const Color(0xFF0071E3); // Apple Blue
+  }
+  if (name.contains('vivienda') || name.contains('arriendo') || name.contains('hogar')) {
+    return d ? const Color(0xFF5E5CE6) : const Color(0xFF4F46E5); // Apple Indigo
+  }
+  if (name.contains('salud') ||
+      name.contains('farmacia') ||
+      name.contains('gym') ||
+      name.contains('pila')) {
+    return d ? const Color(0xFFFF375F) : const Color(0xFFE11D48); // Apple Pink/Red
+  }
+  if (name.contains('suscrip') || name.contains('servicio') || name.contains('internet')) {
+    return d ? const Color(0xFFBF5AF2) : const Color(0xFF7C3AED); // Apple Purple
+  }
+  if (name.contains('ocio') || name.contains('entreten')) {
+    return d ? const Color(0xFF64D2FF) : const Color(0xFF0284C7); // Apple Cyan
+  }
+  if (name.contains('educa') || name.contains('libro')) {
+    return d ? const Color(0xFF63E6E2) : const Color(0xFF0D9488); // Apple Mint
+  }
+  if (name.contains('deuda') ||
+      name.contains('tarjeta') ||
+      name.contains('crédito') ||
+      name.contains('credito')) {
+    return d ? const Color(0xFFFF453A) : const Color(0xFFDC2626); // Apple Red
+  }
+  if (name.contains('ropa') || name.contains('calzado')) {
+    return d ? const Color(0xFFFF6482) : const Color(0xFFDB2777); // Apple Rose
+  }
+  if (name.contains('familia')) {
+    return d ? const Color(0xFF32ADE6) : const Color(0xFF0284C7); // Apple Sky
+  }
+  if (name.contains('regalo')) {
+    return d ? const Color(0xFFFFD60A) : const Color(0xFFCA8A04); // Apple Yellow
+  }
+  return d ? const Color(0xFF8E8E93) : const Color(0xFF64748B); // Apple Slate
 }
 
 class GVColors {

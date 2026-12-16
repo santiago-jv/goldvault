@@ -123,7 +123,17 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     };
   }
 
-  Uri _uri(String path) => Uri.parse('${baseUrl.replaceAll(RegExp(r'/+$'), '')}$path');
+  static const Duration _httpTimeout = Duration(seconds: 15);
+
+  Uri _uri(String path) {
+    final cleanBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final parsed = Uri.parse('$cleanBase$path');
+    final isLocal = parsed.host == 'localhost' || parsed.host == '127.0.0.1';
+    if (!isLocal && parsed.scheme != 'https') {
+      throw StateError('GoldVault API requires HTTPS for remote endpoints.');
+    }
+    return parsed;
+  }
 
   Future<Map<String, dynamic>> _decodeOrThrow(http.Response res) async {
     final decoded = res.body.isNotEmpty
@@ -137,7 +147,9 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
 
   @override
   Future<CloudSnapshot> fetchAll() async {
-    final res = await _http.get(_uri('/api/v1/bootstrap'), headers: _headers());
+    final res = await _http
+        .get(_uri('/api/v1/bootstrap'), headers: _headers())
+        .timeout(_httpTimeout);
     final data = await _decodeOrThrow(res);
     return CloudSnapshot(
       spaces: (data['spaces'] as List? ?? [])
@@ -170,11 +182,13 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
 
   @override
   Future<void> upsertProfile(Map<String, dynamic> row) async {
-    final res = await _http.put(
-      _uri('/api/v1/profile'),
-      headers: _headers(),
-      body: jsonEncode({'display_name': row['display_name'], 'avatar': row['avatar']}),
-    );
+    final res = await _http
+        .put(
+          _uri('/api/v1/profile'),
+          headers: _headers(),
+          body: jsonEncode({'display_name': row['display_name'], 'avatar': row['avatar']}),
+        )
+        .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 
@@ -184,11 +198,9 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     final body = Map<String, dynamic>.from(row)
       ..remove('id')
       ..remove('user_id');
-    final res = await _http.put(
-      _uri('/api/v1/spaces/$id'),
-      headers: _headers(),
-      body: jsonEncode(body),
-    );
+    final res = await _http
+        .put(_uri('/api/v1/spaces/$id'), headers: _headers(), body: jsonEncode(body))
+        .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 
@@ -198,18 +210,18 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     final body = Map<String, dynamic>.from(row)
       ..remove('id')
       ..remove('user_id');
-    final res = await _http.put(
-      _uri('/api/v1/goals/$id'),
-      headers: _headers(),
-      body: jsonEncode(body),
-    );
+    final res = await _http
+        .put(_uri('/api/v1/goals/$id'), headers: _headers(), body: jsonEncode(body))
+        .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 
   @override
   Future<void> deleteGoal(String goalId) async {
     final id = Uri.encodeComponent(goalId);
-    final res = await _http.delete(_uri('/api/v1/goals/$id'), headers: _headers());
+    final res = await _http
+        .delete(_uri('/api/v1/goals/$id'), headers: _headers())
+        .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 
@@ -219,18 +231,18 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     final body = Map<String, dynamic>.from(row)
       ..remove('id')
       ..remove('user_id');
-    final res = await _http.put(
-      _uri('/api/v1/movements/$id'),
-      headers: _headers(),
-      body: jsonEncode(body),
-    );
+    final res = await _http
+        .put(_uri('/api/v1/movements/$id'), headers: _headers(), body: jsonEncode(body))
+        .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 
   @override
   Future<void> deleteMovement(String movementId) async {
     final id = Uri.encodeComponent(movementId);
-    final res = await _http.delete(_uri('/api/v1/movements/$id'), headers: _headers());
+    final res = await _http
+        .delete(_uri('/api/v1/movements/$id'), headers: _headers())
+        .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 }

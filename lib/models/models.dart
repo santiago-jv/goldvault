@@ -31,20 +31,22 @@ String todayIso() {
 
 String currentYm() => todayIso().substring(0, 7);
 
+final NumberFormat _copFormatter = NumberFormat.decimalPattern('es_CO');
+final NumberFormat _usdFormatter = NumberFormat('#,##0.00', 'en_US');
+
 String formatMoney(num val) {
   final rounded = val.round();
-  final fmt = NumberFormat.decimalPattern('es_CO');
   if (rounded < 0) {
-    return '−\$${fmt.format(rounded.abs())}';
+    return '−\$${_copFormatter.format(rounded.abs())}';
   }
-  return '\$${fmt.format(rounded)}';
+  return '\$${_copFormatter.format(rounded)}';
 }
 
 String formatCurrency(num val, String currency) {
   if (currency.toUpperCase() == 'USD') {
     final abs = val.abs();
     final sign = val < 0 ? '−' : '';
-    final formatted = NumberFormat('#,##0.00', 'en_US').format(abs);
+    final formatted = _usdFormatter.format(abs);
     return '${sign}US\$$formatted';
   }
   return formatMoney(val);

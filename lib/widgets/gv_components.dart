@@ -652,12 +652,13 @@ class GVMovementRow extends StatelessWidget {
       iconBorder = c.acc.withValues(alpha: 0.24);
       iconWidget = Icon(Icons.account_balance_rounded, size: 18, color: c.acc);
     } else {
+      final catCol = categoryColor(movement.category, c);
       amtColor = c.txt;
       sign = '−';
       sub = movement.category ?? 'Otros';
-      iconBg = c.card2;
-      iconBorder = c.line;
-      iconWidget = Icon(categoryIconData(movement.category), size: 18, color: c.txt);
+      iconBg = catCol.withValues(alpha: c.isDark ? 0.14 : 0.10);
+      iconBorder = catCol.withValues(alpha: c.isDark ? 0.26 : 0.20);
+      iconWidget = Icon(categoryIconData(movement.category), size: 18, color: catCol);
     }
 
     final showStatusBadge = !isInc || movement.status != 'paid';
@@ -870,54 +871,56 @@ class GVGlassDock extends StatelessWidget {
     final c = GVColors.of(context);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.navGlass,
-            border: Border(top: BorderSide(color: c.line, width: 1)),
-          ),
-          padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset > 0 ? bottomInset : 10),
-          child: Center(
-            heightFactor: 1.0,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Row(
-                children: [
-                  _tabItem(context, c, 0, Icons.home_outlined, Icons.home_rounded, 'Inicio'),
-                  _tabItem(
-                    context,
-                    c,
-                    1,
-                    Icons.format_list_bulleted_rounded,
-                    Icons.format_list_bulleted_rounded,
-                    'Movs',
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Tooltip(
-                      message: 'Nuevo movimiento',
-                      child: _DockAddButton(colors: c, onAdd: onAdd),
+    return RepaintBoundary(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.navGlass,
+              border: Border(top: BorderSide(color: c.line, width: 1)),
+            ),
+            padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset > 0 ? bottomInset : 10),
+            child: Center(
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Row(
+                  children: [
+                    _tabItem(context, c, 0, Icons.home_outlined, Icons.home_rounded, 'Inicio'),
+                    _tabItem(
+                      context,
+                      c,
+                      1,
+                      Icons.format_list_bulleted_rounded,
+                      Icons.format_list_bulleted_rounded,
+                      'Movs',
                     ),
-                  ),
-                  _tabItem(
-                    context,
-                    c,
-                    2,
-                    Icons.track_changes_rounded,
-                    Icons.track_changes_rounded,
-                    'Metas',
-                  ),
-                  _tabItem(
-                    context,
-                    c,
-                    3,
-                    Icons.settings_outlined,
-                    Icons.settings_rounded,
-                    'Ajustes',
-                  ),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Tooltip(
+                        message: 'Nuevo movimiento',
+                        child: _DockAddButton(colors: c, onAdd: onAdd),
+                      ),
+                    ),
+                    _tabItem(
+                      context,
+                      c,
+                      2,
+                      Icons.track_changes_rounded,
+                      Icons.track_changes_rounded,
+                      'Metas',
+                    ),
+                    _tabItem(
+                      context,
+                      c,
+                      3,
+                      Icons.settings_outlined,
+                      Icons.settings_rounded,
+                      'Ajustes',
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

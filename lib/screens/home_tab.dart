@@ -620,15 +620,15 @@ class _HomeTabState extends State<HomeTab> {
       children: [
         DonutChartWidget(byCat: byCat, totalExpense: st.monthExpense),
         ...catEntries.take(6).toList().asMap().entries.map((item) {
-          final i = item.key;
           final e = item.value;
           final cap = st.curSpace.budgets[e.key];
+          final catCol = categoryColor(e.key, c);
           final ratio = cap != null && cap > 0
               ? (e.value / cap).clamp(0.0, 1.0)
               : (e.value / maxCat).clamp(0.06, 1.0);
           final barCol = cap != null && cap > 0
-              ? (e.value >= cap ? c.red : (e.value >= cap * 0.8 ? c.amber : c.blue))
-              : c.chartPalette[i % c.chartPalette.length];
+              ? (e.value >= cap ? c.red : (e.value >= cap * 0.8 ? c.amber : catCol))
+              : catCol;
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 7),
             child: Row(
@@ -636,7 +636,9 @@ class _HomeTabState extends State<HomeTab> {
                 GVSquircleIcon(
                   size: 36,
                   radius: 10,
-                  child: Icon(categoryIconData(e.key), size: 17, color: c.txt),
+                  backgroundColor: catCol.withValues(alpha: c.isDark ? 0.14 : 0.10),
+                  borderColor: catCol.withValues(alpha: c.isDark ? 0.26 : 0.20),
+                  child: Icon(categoryIconData(e.key), size: 17, color: catCol),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

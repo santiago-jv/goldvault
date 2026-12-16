@@ -200,6 +200,7 @@ class _MovementSheetState extends State<MovementSheet> {
                 childAspectRatio: 1.0,
                 children: sp.categories.map((cat) {
                   final on = category == cat.name;
+                  final catCol = categoryColor(cat.name, c);
                   return GVSpringTap(
                     onTap: () => setState(() => category = cat.name),
                     pressedScale: 0.94,
@@ -208,14 +209,18 @@ class _MovementSheetState extends State<MovementSheet> {
                       duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                       decoration: BoxDecoration(
-                        color: on ? c.acc.withValues(alpha: 0.14) : c.card2,
+                        color: on ? catCol.withValues(alpha: c.isDark ? 0.18 : 0.12) : c.card2,
                         borderRadius: BorderRadius.circular(GVRadius.control),
-                        border: Border.all(color: on ? c.acc : c.line, width: on ? 1.4 : 1),
+                        border: Border.all(color: on ? catCol : c.line, width: on ? 1.5 : 1),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(categoryIconData(cat.name), size: 20, color: on ? c.txt : c.mut),
+                          Icon(
+                            categoryIconData(cat.name),
+                            size: 20,
+                            color: on ? catCol : catCol.withValues(alpha: 0.72),
+                          ),
                           const SizedBox(height: 5),
                           FittedBox(
                             fit: BoxFit.scaleDown,

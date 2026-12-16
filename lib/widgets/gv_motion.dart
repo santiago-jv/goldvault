@@ -159,7 +159,8 @@ class _GVAnimatedMoneyState extends State<GVAnimatedMoney> {
   }
 }
 
-/// Smoothly fills progress bars (budgets, savings goals) with rounded pill geometry.
+/// Smoothly fills progress bars (budgets, savings goals) with rounded pill geometry
+/// and an Apple-inspired subtle luminous gradient fill.
 class GVAnimatedProgressBar extends StatelessWidget {
   final double value;
   final Color color;
@@ -171,7 +172,7 @@ class GVAnimatedProgressBar extends StatelessWidget {
     required this.value,
     required this.color,
     this.backgroundColor,
-    this.height = 5.5,
+    this.height = 6.0,
   });
 
   @override
@@ -182,45 +183,68 @@ class GVAnimatedProgressBar extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(GVRadius.pill),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0, end: clamped),
-        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 540),
-        curve: GVMotion.standard,
-        builder: (context, animatedValue, _) {
-          return LinearProgressIndicator(
-            value: animatedValue,
-            minHeight: height,
-            backgroundColor: backgroundColor ?? c.card2,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          );
-        },
+      child: Container(
+        height: height,
+        width: double.infinity,
+        color: backgroundColor ?? c.card2,
+        alignment: Alignment.centerLeft,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: clamped),
+          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 620),
+          curve: GVMotion.emphatic,
+          builder: (context, animatedValue, _) {
+            return FractionallySizedBox(
+              widthFactor: animatedValue.clamp(0.0, 1.0),
+              child: Container(
+                height: height,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(GVRadius.pill),
+                  gradient: LinearGradient(colors: [color.withValues(alpha: 0.72), color]),
+                  boxShadow: c.isDark && animatedValue > 0.05
+                      ? [
+                          BoxShadow(
+                            color: color.withValues(alpha: 0.35),
+                            blurRadius: 6,
+                            spreadRadius: 0,
+                          ),
+                        ]
+                      : null,
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// Subtle staggered fade + vertical glide entrance for cards and sections.
+/// Avant-garde staggered fade + vertical glide + subtle 0.975->1.0 spring-feel scale entrance.
 class GVFadeSlideIn extends StatelessWidget {
   final Widget child;
   final int index;
   final double offsetY;
 
-  const GVFadeSlideIn({super.key, required this.child, this.index = 0, this.offsetY = 10});
+  const GVFadeSlideIn({super.key, required this.child, this.index = 0, this.offsetY = 12});
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (reduceMotion) return child;
 
-    final delayMs = (index * 45).clamp(0, 220);
+    final delayMs = (index * 48).clamp(0, 240);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: Duration(milliseconds: 300 + delayMs),
-      curve: Curves.easeOutCubic,
+      duration: Duration(milliseconds: 340 + delayMs),
+      curve: GVMotion.emphatic,
       builder: (context, t, childWidget) {
+        final scale = 0.975 + (0.025 * t);
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(offset: Offset(0, (1 - t) * offsetY), child: childWidget),
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * offsetY),
+            child: Transform.scale(scale: scale, child: childWidget),
+          ),
         );
       },
       child: child,
