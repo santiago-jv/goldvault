@@ -271,6 +271,8 @@ class GVTxt {
     'sans-serif',
   ];
 
+  static final String? _interFontFamily = _isNativeApple ? null : GoogleFonts.inter().fontFamily;
+
   static TextStyle _font({
     required double fontSize,
     required FontWeight fontWeight,
@@ -279,20 +281,18 @@ class GVTxt {
     required Color color,
     bool tabular = false,
   }) {
-    final baseStyle = TextStyle(
+    return TextStyle(
       fontSize: fontSize,
       fontWeight: fontWeight,
       height: height,
       letterSpacing: letterSpacing,
       color: color,
-      fontFamily: _isNativeApple ? (fontSize >= 20.0 ? '.SF Pro Display' : '.SF Pro Text') : null,
+      fontFamily: _isNativeApple
+          ? (fontSize >= 20.0 ? '.SF Pro Display' : '.SF Pro Text')
+          : _interFontFamily,
       fontFamilyFallback: _appleFallbackStack,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
     );
-    if (_isNativeApple) {
-      return baseStyle;
-    }
-    return GoogleFonts.inter(textStyle: baseStyle);
   }
 
   static TextStyle display(GVColors c, {Color? color}) => _font(
@@ -389,6 +389,12 @@ class GVTxt {
 }
 
 class GoldTheme {
+  static ThemeData? _cachedLight;
+  static ThemeData? _cachedDark;
+
+  static ThemeData get light => _cachedLight ??= build(Brightness.light);
+  static ThemeData get dark => _cachedDark ??= build(Brightness.dark);
+
   static ThemeData build(Brightness brightness) {
     final c = brightness == Brightness.dark ? GVColors.dark : GVColors.light;
     final base = brightness == Brightness.dark ? ThemeData.dark() : ThemeData.light();

@@ -399,7 +399,52 @@ class GoldVaultState extends ChangeNotifier {
   bool get needsOnboarding =>
       session != null && !loadingCloud && cloudSynced && syncError == null && spaces.isEmpty;
 
-  List<MovementModel> get spaceMovements => movements.where((m) => m.space == curSpace.id).toList();
+  // Derived-collection memoization caches (cleared on every notifyListeners).
+  int _cacheVersion = 0;
+  int _cachedForVersion = -1;
+  String? _cachedSpaceId;
+  String? _cachedYm;
+  int? _cachedCycleStartDay;
+  List<MovementModel>? _spaceMovementsCache;
+  List<MovementModel>? _monthMovementsCache;
+  List<MovementModel>? _activeMonthMovementsCache;
+  int? _openingBalanceCache;
+
+  void _invalidateDerivedCaches() {
+    _cacheVersion++;
+    _spaceMovementsCache = null;
+    _monthMovementsCache = null;
+    _activeMonthMovementsCache = null;
+    _openingBalanceCache = null;
+  }
+
+  void _ensureCacheValid() {
+    final sp = curSpace;
+    if (_cachedForVersion != _cacheVersion ||
+        _cachedSpaceId != sp.id ||
+        _cachedYm != ym ||
+        _cachedCycleStartDay != sp.cycleStartDay) {
+      _spaceMovementsCache = null;
+      _monthMovementsCache = null;
+      _activeMonthMovementsCache = null;
+      _openingBalanceCache = null;
+      _cachedForVersion = _cacheVersion;
+      _cachedSpaceId = sp.id;
+      _cachedYm = ym;
+      _cachedCycleStartDay = sp.cycleStartDay;
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    _invalidateDerivedCaches();
+    super.notifyListeners();
+  }
+
+  List<MovementModel> get spaceMovements {
+    _ensureCacheValid();
+    return _spaceMovementsCache ??= movements.where((m) => m.space == curSpace.id).toList();
+  }
 
   List<AccountItem> get spaceAccounts => accounts.where((a) => a.spaceId == curSpace.id).toList();
 
@@ -419,14 +464,20 @@ class GoldVaultState extends ChangeNotifier {
   String get cycleTo => activeCycleRange.$2;
 
   List<MovementModel> get monthMovements {
+    _ensureCacheValid();
+    if (_monthMovementsCache != null) return _monthMovementsCache!;
     final (fromDate, toDate) = activeCycleRange;
-    return spaceMovements
+    return _monthMovementsCache = spaceMovements
         .where((m) => m.date.compareTo(fromDate) >= 0 && m.date.compareTo(toDate) <= 0)
         .toList();
   }
 
-  List<MovementModel> get activeMonthMovements =>
-      monthMovements.where((m) => m.status != 'cancelled').toList();
+  List<MovementModel> get activeMonthMovements {
+    _ensureCacheValid();
+    return _activeMonthMovementsCache ??= monthMovements
+        .where((m) => m.status != 'cancelled')
+        .toList();
+  }
 
   int get monthIncome => activeMonthMovements
       .where((m) => m.type == 'income' && m.status == 'paid')
@@ -467,6 +518,8 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   int get openingBalance {
+    _ensureCacheValid();
+    if (_openingBalanceCache != null) return _openingBalanceCache!;
     final fromDate = cycleFrom;
     var sum = 0;
     for (final m in spaceMovements) {
@@ -480,7 +533,7 @@ class GoldVaultState extends ChangeNotifier {
         sum -= m.amount;
       }
     }
-    return sum;
+    return _openingBalanceCache = sum;
   }
 
   int get monthAvailable => monthIncome - monthExpense - monthSaving;
@@ -559,8 +612,12 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   Future<void> bootstrap() async {
-    await _ensureSupabaseInitialized();
-    await init();
+    // Run Supabase SDK init and SharedPreferences load concurrently to shave startup latency.
+    final results = await Future.wait<dynamic>([
+      _ensureSupabaseInitialized(),
+      SharedPreferences.getInstance().then<SharedPreferences?>((p) => p).catchError((_) => null),
+    ]);
+    await init(preloadedPrefs: results[1] as SharedPreferences?);
   }
 
   void _attachAuthListener() {
@@ -593,14 +650,19 @@ class GoldVaultState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> init() async {
+  Future<void> init({SharedPreferences? preloadedPrefs}) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = preloadedPrefs ?? await SharedPreferences.getInstance();
       themePref = prefs.getString('gv_theme') ?? 'auto';
       curSpaceId = prefs.getString('gv_cur_space') ?? 'space_main';
-      webhookToken = prefs.getString('gv_webhook_token') ?? _generateToken();
+      final savedToken = prefs.getString('gv_webhook_token');
+      if (savedToken != null && savedToken.isNotEmpty) {
+        webhookToken = savedToken;
+      } else {
+        webhookToken = _generateToken();
+        unawaited(prefs.setString('gv_webhook_token', webhookToken));
+      }
       androidListenerToggleOn = prefs.getBool('gv_bank_listener_on') ?? true;
-      await prefs.setString('gv_webhook_token', webhookToken);
       _loadLocalCache(prefs);
       _loadPendingOps(prefs);
     } catch (_) {}
@@ -618,12 +680,15 @@ class GoldVaultState extends ChangeNotifier {
       refreshAndroidPermission();
     }
 
+    // Relaxed connectivity polling (45s) avoids needless background wakeups and battery drain.
     checkOnlineStatus();
-    _connectivityTimer = Timer.periodic(const Duration(seconds: 12), (_) => checkOnlineStatus());
-    fetchFxRate();
+    _connectivityTimer = Timer.periodic(const Duration(seconds: 45), (_) => checkOnlineStatus());
 
     if (session != null) {
+      // /api/v1/bootstrap already delivers live fx_rate_usd_cop, avoiding an extra startup request.
       syncAll();
+    } else {
+      fetchFxRate();
     }
   }
 
@@ -716,8 +781,10 @@ class GoldVaultState extends ChangeNotifier {
     try {
       final enabled =
           await _bankChannel.invokeMethod<bool>('isNotificationServiceEnabled') ?? false;
-      androidPermissionGranted = enabled;
-      notifyListeners();
+      if (enabled != androidPermissionGranted) {
+        androidPermissionGranted = enabled;
+        notifyListeners();
+      }
     } catch (_) {}
   }
 

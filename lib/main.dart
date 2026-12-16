@@ -11,7 +11,7 @@ import 'widgets/gv_motion.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final appState = GoldVaultState();
-  runApp(GoldVaultApp(state: appState, minSplashDuration: const Duration(milliseconds: 1550)));
+  runApp(GoldVaultApp(state: appState, minSplashDuration: const Duration(milliseconds: 1150)));
   appState.bootstrap();
 }
 
@@ -54,8 +54,8 @@ class _GoldVaultAppState extends State<GoldVaultApp> {
         return MaterialApp(
           title: 'GoldVault',
           debugShowCheckedModeBanner: false,
-          theme: GoldTheme.build(Brightness.light),
-          darkTheme: GoldTheme.build(Brightness.dark),
+          theme: GoldTheme.light,
+          darkTheme: GoldTheme.dark,
           themeMode: state.themeMode,
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -144,7 +144,7 @@ class _StartupSplashScreenState extends State<_StartupSplashScreen>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1350));
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1050));
     _markReveal = CurvedAnimation(
       parent: _ctrl,
       curve: const Interval(0.0, 0.62, curve: Curves.easeOutCubic),
