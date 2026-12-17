@@ -30,6 +30,22 @@ class HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<HomeTab> {
   String _summaryTab = 'categories'; // 'categories' | 'trend' | 'accounts'
+  final _summaryKey = GlobalKey();
+
+  void _jumpToAccounts() {
+    setState(() => _summaryTab = 'accounts');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _summaryKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutCubic,
+          alignment: 0.08,
+        );
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +227,7 @@ class _HomeTabState extends State<HomeTab> {
           GVFadeSlideIn(
             index: 2,
             child: Column(
+              key: _summaryKey,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _sectionLabel(c, 'Resumen'),
@@ -697,78 +714,151 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget _buildLedgerSnapshot(GVColors c, GoldVaultState st) {
-    return GVCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: () => setState(() => _summaryTab = 'accounts'),
-                borderRadius: BorderRadius.circular(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.account_balance_wallet_outlined, size: 14, color: c.green),
-                        const SizedBox(width: 5),
-                        Text('Saldo líquido', style: GVTxt.xs(c, color: c.mut)),
-                      ],
+  String _shortCop(int val) {
+    final abs = val.abs();
+    if (abs >= 1000000) {
+      final m = abs / 1000000.0;
+      final rounded = (m * 10).round() / 10.0;
+      final text = (rounded - rounded.roundToDouble()).abs() < 0.01
+          ? rounded.round().toString()
+          : rounded.toStringAsFixed(1).replaceAll('.', ',');
+      return '${val < 0 ? '−' : ''}\$${text}M';
+    }
+    return formatCompact(val);
+  }
+
+  Widget _buildKpiSurfaceCard(
+    GVColors c, {
+    required IconData icon,
+    required String label,
+    required int amount,
+    required Color accent,
+    required Color valueColor,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(GVRadius.card),
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(GVRadius.card),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                accent.withValues(alpha: c.isDark ? 0.09 : 0.06),
+                c.card,
+              ],
+            ),
+            border: Border.all(color: accent.withValues(alpha: c.isDark ? 0.20 : 0.16)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  GVSquircleIcon(
+                    size: 28,
+                    backgroundColor: accent.withValues(alpha: 0.14),
+                    borderColor: accent.withValues(alpha: 0.24),
+                    child: Icon(icon, size: 15, color: accent),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: GVTxt.xs(c, weight: FontWeight.w600, color: c.mut),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: GVAnimatedMoney(
-                        amount: st.totalLiquidBalanceCop,
-                        style: GVTxt.h3(c, color: c.txt),
-                      ),
-                    ),
-                  ],
+                  ),
+                  Icon(Icons.chevron_right_rounded, size: 16, color: c.tertiary),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: GVAnimatedMoney(
+                  amount: amount,
+                  style: GVTxt.h3(c, color: valueColor).copyWith(fontSize: 21, letterSpacing: -0.6),
                 ),
               ),
-            ),
-            VerticalDivider(width: 24, thickness: 1, color: c.line),
-            Expanded(
-              child: InkWell(
-                onTap: () => setState(() => _summaryTab = 'accounts'),
-                borderRadius: BorderRadius.circular(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.credit_card_outlined, size: 14, color: c.red),
-                        const SizedBox(width: 5),
-                        Text('Deuda total', style: GVTxt.xs(c, color: c.mut)),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: GVAnimatedMoney(
-                        amount: st.totalDebtCop,
-                        style: GVTxt.h3(c, color: st.totalDebtCop > 0 ? c.red : c.txt),
-                      ),
-                    ),
-                    if (st.totalCardsDebtCop > 0 && st.totalLoansDebtCop > 0) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Tarjetas ${formatCompact(st.totalCardsDebtCop)} · Prést. ${formatCompact(st.totalLoansDebtCop)}',
-                        style: GVTxt.xs2(c, color: c.mut),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
-                ),
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w500),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLedgerSnapshot(GVColors c, GoldVaultState st) {
+    final activeCount = st.spaceAccounts.where((a) => a.balance.abs() > 0.005).length;
+    var savingsCop = 0.0;
+    for (final a in st.spaceAccounts) {
+      final isSavings =
+          a.type == 'savings' ||
+          a.name.toLowerCase().contains('cajita') ||
+          a.name.toLowerCase().contains('ahorro');
+      if (isSavings) {
+        savingsCop += a.currency == 'USD' ? a.balance * st.fxRate : a.balance;
+      }
+    }
+    final liquidSubtitle = savingsCop > 0 && activeCount > 0
+        ? '$activeCount ${activeCount == 1 ? 'cuenta' : 'cuentas'} · Ahorro ${_shortCop(savingsCop.round())}'
+        : activeCount > 0
+        ? '$activeCount ${activeCount == 1 ? 'cuenta activa' : 'cuentas activas'}'
+        : 'Sin saldo registrado';
+
+    final debtAccent = st.totalDebtCop > 0 ? c.red : c.green;
+    final debtSubtitle = st.totalCardsDebtCop > 0 && st.totalLoansDebtCop > 0
+        ? 'Tarjetas ${_shortCop(st.totalCardsDebtCop)} · Prést. ${_shortCop(st.totalLoansDebtCop)}'
+        : st.totalLoansDebtCop > 0
+        ? 'Préstamos ${_shortCop(st.totalLoansDebtCop)}'
+        : st.totalCardsDebtCop > 0
+        ? 'Tarjetas ${_shortCop(st.totalCardsDebtCop)}'
+        : 'Al día · Sin deudas';
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _buildKpiSurfaceCard(
+              c,
+              icon: Icons.account_balance_wallet_rounded,
+              label: 'Saldo líquido',
+              amount: st.totalLiquidBalanceCop,
+              accent: c.green,
+              valueColor: c.txt,
+              subtitle: liquidSubtitle,
+              onTap: _jumpToAccounts,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _buildKpiSurfaceCard(
+              c,
+              icon: Icons.credit_card_rounded,
+              label: 'Deuda total',
+              amount: st.totalDebtCop,
+              accent: debtAccent,
+              valueColor: debtAccent,
+              subtitle: debtSubtitle,
+              onTap: _jumpToAccounts,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -783,7 +873,7 @@ class _HomeTabState extends State<HomeTab> {
     return Column(
       children: [
         InkWell(
-          onTap: () => setState(() => _summaryTab = 'accounts'),
+          onTap: _jumpToAccounts,
           borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
@@ -869,7 +959,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -1044,7 +1134,10 @@ class _HomeTabState extends State<HomeTab> {
                 'TARJETAS DE CRÉDITO',
                 style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
               ),
-              Text('Toca para configurar', style: GVTxt.xs2(c, color: c.mut)),
+              Text(
+                formatMoney(st.totalCardsDebtCop),
+                style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+              ),
             ],
           ),
           const SizedBox(height: 10),
