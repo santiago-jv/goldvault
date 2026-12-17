@@ -161,6 +161,73 @@ void main() {
         expect(st.monthSaving, equals(500000));
         expect(st.monthAvailable, equals(2300000));
         expect(st.goalSaved('goal_emergencia'), equals(500000));
+
+        // Verify paid-only rule + pending separation + scheduled loan cuota (audit findings 1-3)
+        st.spaces[spaceId] = SpaceModel.fromTemplate('complete', first: true)..cycleStartDay = 10;
+        st.ym = '2026-12';
+        st.movements = [
+          MovementModel(
+            id: 'inc1',
+            space: spaceId,
+            date: '2026-12-10',
+            type: 'income',
+            desc: 'Salario',
+            amount: 8219958,
+            status: 'paid',
+          ),
+          MovementModel(
+            id: 'exp_paid',
+            space: spaceId,
+            date: '2026-12-12',
+            type: 'expense',
+            desc: 'Mercado',
+            amount: 1285400,
+            category: 'Mercado',
+            status: 'paid',
+          ),
+          MovementModel(
+            id: 'exp_pend',
+            space: spaceId,
+            date: '2027-01-08',
+            type: 'expense',
+            desc: 'Saldo moto',
+            amount: 315400,
+            category: 'Deudas',
+            status: 'pending',
+          ),
+          MovementModel(
+            id: 'sav_pend',
+            space: spaceId,
+            date: '2026-12-15',
+            type: 'saving',
+            desc: 'Fondo de emergencia',
+            amount: 2000000,
+            goalId: 'goal_emergencia',
+            status: 'pending',
+          ),
+        ];
+        st.loans = [
+          LoanItem(
+            id: 'ln1',
+            spaceId: spaceId,
+            name: 'Libre inversión Nu',
+            principal: 10884808,
+            balance: 10884808,
+            currency: 'COP',
+            cuota: 1036514,
+            nextDueDate: '2027-01-08',
+            paidCount: 0,
+          ),
+        ];
+        st.notifyListeners();
+
+        expect(st.monthExpense, equals(1285400));
+        expect(st.monthSaving, equals(0));
+        expect(st.pendingExpenseTotal, equals(2315400));
+        expect(st.scheduledLoanPaymentsTotal, equals(1036514));
+        expect(st.monthProjectedFreeCash, equals(3582644));
+        expect(st.goalSaved('goal_emergencia'), equals(0));
+        expect(st.goalPending('goal_emergencia'), equals(2000000));
       },
     );
 

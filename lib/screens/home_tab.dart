@@ -43,7 +43,9 @@ class _HomeTabState extends State<HomeTab> {
       ..sort((a, b) => b.date.compareTo(a.date));
 
     final byCat = <String, int>{};
-    for (final m in st.activeMonthMovements.where((x) => x.type == 'expense')) {
+    for (final m in st.activeMonthMovements.where(
+      (x) => x.type == 'expense' && x.status == 'paid',
+    )) {
       final cat = m.category ?? 'Otros';
       byCat[cat] = (byCat[cat] ?? 0) + m.amount;
     }
@@ -51,7 +53,9 @@ class _HomeTabState extends State<HomeTab> {
     final maxCat = catEntries.isNotEmpty ? catEntries.first.value : 1;
 
     final byAcct = <String, int>{};
-    for (final m in st.activeMonthMovements.where((x) => x.type != 'income')) {
+    for (final m in st.activeMonthMovements.where(
+      (x) => x.type != 'income' && x.status == 'paid',
+    )) {
       final acc = m.account ?? '—';
       byAcct[acc] = (byAcct[acc] ?? 0) + m.amount;
     }
@@ -132,13 +136,13 @@ class _HomeTabState extends State<HomeTab> {
             const SizedBox(height: 22),
           ],
 
-          // 3. Pending payments (only when non-empty)
-          if (pend.isNotEmpty) ...[
+          // 3. Pending payments & scheduled loan installments (only when non-empty)
+          if (pend.isNotEmpty || st.scheduledLoanPayments.isNotEmpty) ...[
             _sectionLabel(
               c,
               'Pendiente por pagar',
               trailing: GVPillBadge(
-                label: formatMoney(pend.fold(0, (a, x) => a + x.amount)),
+                label: formatMoney(st.pendingExpenseTotal + st.scheduledLoanPaymentsTotal),
                 color: c.amber,
               ),
             ),
@@ -146,14 +150,22 @@ class _HomeTabState extends State<HomeTab> {
             GVCard(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               child: Column(
-                children: pend.take(4).toList().asMap().entries.map((entry) {
-                  return GVMovementRow(
-                    state: st,
-                    movement: entry.value,
-                    onTap: () => widget.onOpenSheet(editing: entry.value),
-                    showDivider: entry.key < pend.take(4).length - 1,
-                  );
-                }).toList(),
+                children: [
+                  ...st.scheduledLoanPayments.asMap().entries.map((entry) {
+                    final item = entry.value;
+                    final showDiv =
+                        entry.key < st.scheduledLoanPayments.length - 1 || pend.isNotEmpty;
+                    return _buildScheduledLoanRow(c, item.loan, item.dueDate, item.amount, showDiv);
+                  }),
+                  ...pend.take(4).toList().asMap().entries.map((entry) {
+                    return GVMovementRow(
+                      state: st,
+                      movement: entry.value,
+                      onTap: () => widget.onOpenSheet(editing: entry.value),
+                      showDivider: entry.key < pend.take(4).length - 1,
+                    );
+                  }),
+                ],
               ),
             ),
             const SizedBox(height: 22),
@@ -289,8 +301,8 @@ class _HomeTabState extends State<HomeTab> {
         children: [
           Text(
             st.usesCustomCycle
-                ? 'Disponible ciclo (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
-                : 'Disponible este mes',
+                ? 'Libre al cierre (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
+                : 'Libre este mes',
             style: GVTxt.sm(c, weight: FontWeight.w500, color: c.mut),
           ),
           const SizedBox(height: 4),
@@ -298,22 +310,25 @@ class _HomeTabState extends State<HomeTab> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: GVAnimatedMoney(
-              amount: st.monthAvailable,
+              amount: st.monthProjectedFreeCash,
               style: GVTxt.display(c).copyWith(fontSize: 42, letterSpacing: -1.6),
             ),
           ),
-          if (st.openingBalance != 0 || st.scheduledLoanPaymentsTotal > 0) ...[
+          if (st.scheduledLoanPaymentsTotal > 0 || st.pendingExpenseTotal > 0) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                if (st.openingBalance != 0)
-                  GVPillBadge(label: 'Apertura ${formatMoney(st.openingBalance)}', color: c.blue),
                 if (st.scheduledLoanPaymentsTotal > 0)
                   GVPillBadge(
-                    label: 'Cuota ciclo ${formatMoney(st.scheduledLoanPaymentsTotal)}',
+                    label: 'Cuota crédito ${formatMoney(st.scheduledLoanPaymentsTotal)}',
                     color: c.amber,
+                  ),
+                if (st.pendingExpenseTotal > 0)
+                  GVPillBadge(
+                    label: 'Pendientes ${formatMoney(st.pendingExpenseTotal)}',
+                    color: c.blue,
                   ),
               ],
             ),
@@ -739,6 +754,15 @@ class _HomeTabState extends State<HomeTab> {
                         style: GVTxt.h3(c, color: st.totalDebtCop > 0 ? c.red : c.txt),
                       ),
                     ),
+                    if (st.totalCardsDebtCop > 0 && st.totalLoansDebtCop > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Tarjetas ${formatCompact(st.totalCardsDebtCop)} · Prést. ${formatCompact(st.totalLoansDebtCop)}',
+                        style: GVTxt.xs2(c, color: c.mut),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -746,6 +770,74 @@ class _HomeTabState extends State<HomeTab> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildScheduledLoanRow(
+    GVColors c,
+    LoanItem loan,
+    String dueDate,
+    int amount,
+    bool showDivider,
+  ) {
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => setState(() => _summaryTab = 'accounts'),
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+            child: Row(
+              children: [
+                GVSquircleIcon(
+                  size: 40,
+                  backgroundColor: c.amber.withValues(alpha: 0.12),
+                  borderColor: c.amber.withValues(alpha: 0.25),
+                  child: Icon(Icons.account_balance_rounded, size: 18, color: c.amber),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        loan.name,
+                        style: GVTxt.body(c, weight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Vence ${shortDateEs(dueDate)}${loan.account != null ? ' · ${loan.account}' : ''}',
+                        style: GVTxt.xs(c),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '−${formatMoney(amount)}',
+                      style: GVTxt.body(c, weight: FontWeight.w600, color: c.txt, tabular: true),
+                    ),
+                    const SizedBox(height: 4),
+                    GVPillBadge(label: 'Cuota crédito', color: c.amber),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (showDivider)
+          Padding(
+            padding: const EdgeInsets.only(left: 58),
+            child: Divider(height: 1, thickness: 1, color: c.line),
+          ),
+      ],
     );
   }
 
@@ -872,9 +964,15 @@ class _HomeTabState extends State<HomeTab> {
         ],
         if (st.spaceCreditCards.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text(
-            'TARJETAS DE CRÉDITO',
-            style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'TARJETAS DE CRÉDITO',
+                style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+              ),
+              Text('Toca para configurar', style: GVTxt.xs2(c, color: c.mut)),
+            ],
           ),
           const SizedBox(height: 8),
           ...st.spaceCreditCards.map((card) {
@@ -885,52 +983,77 @@ class _HomeTabState extends State<HomeTab> {
               if (card.limit > 0) 'Cupo ${formatMoney(card.limit)}',
               if (card.cutDay != null) 'Corte día ${card.cutDay}',
               if (card.dueDay != null) 'Pago día ${card.dueDay}',
+              if (card.minimumPayment > 0) 'Mín. ${formatMoney(card.minimumPayment)}',
             ];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: c.card2,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                onTap: () => _showEditCardSheet(context, c, st, card),
                 borderRadius: BorderRadius.circular(GVRadius.control),
-                border: Border.all(color: c.line),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: c.card2,
+                    borderRadius: BorderRadius.circular(GVRadius.control),
+                    border: Border.all(color: c.line),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          card.name,
-                          style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Icon(Icons.credit_card_rounded, size: 15, color: c.mut),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    card.name,
+                                    style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                formatCurrency(card.currentBalance, card.currency),
+                                style: GVTxt.body(
+                                  c,
+                                  weight: FontWeight.w700,
+                                  color: card.currentBalance > 0 ? c.red : c.green,
+                                  tabular: true,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Icon(Icons.tune_rounded, size: 15, color: c.mut),
+                            ],
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 4),
                       Text(
-                        formatCurrency(card.currentBalance, card.currency),
-                        style: GVTxt.body(
-                          c,
-                          weight: FontWeight.w700,
-                          color: card.currentBalance > 0 ? c.red : c.green,
-                          tabular: true,
-                        ),
+                        metaParts.isNotEmpty
+                            ? metaParts.join(' · ')
+                            : 'Configurar cupo, corte y pago mínimo',
+                        style: GVTxt.xs2(c, color: metaParts.isNotEmpty ? c.mut : c.blue),
                       ),
+                      if (card.limit > 0) ...[
+                        const SizedBox(height: 6),
+                        GVAnimatedProgressBar(
+                          value: usedRatio,
+                          color: usedRatio >= 0.8 ? c.red : c.amber,
+                          height: 4,
+                        ),
+                      ],
                     ],
                   ),
-                  if (metaParts.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(metaParts.join(' · '), style: GVTxt.xs2(c, color: c.mut)),
-                  ],
-                  if (card.limit > 0) ...[
-                    const SizedBox(height: 6),
-                    GVAnimatedProgressBar(
-                      value: usedRatio,
-                      color: usedRatio >= 0.8 ? c.red : c.amber,
-                      height: 4,
-                    ),
-                  ],
-                ],
+                ),
               ),
             );
           }),
@@ -996,5 +1119,135 @@ class _HomeTabState extends State<HomeTab> {
         ],
       ],
     );
+  }
+
+  void _showEditCardSheet(
+    BuildContext context,
+    GVColors c,
+    GoldVaultState st,
+    CreditCardItem card,
+  ) {
+    final limitCtrl = TextEditingController(
+      text: card.limit > 0 ? card.limit.round().toString() : '',
+    );
+    final cutCtrl = TextEditingController(text: card.cutDay?.toString() ?? '');
+    final dueCtrl = TextEditingController(text: card.dueDay?.toString() ?? '');
+    final minCtrl = TextEditingController(
+      text: card.minimumPayment > 0 ? card.minimumPayment.round().toString() : '',
+    );
+    var saving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, bottom + 24),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: c.lineStrong,
+                      borderRadius: BorderRadius.circular(GVRadius.pill),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text('Configurar ${card.name}', style: GVTxt.h3(c)),
+                const SizedBox(height: 4),
+                Text(
+                  'Deuda actual: ${formatCurrency(card.currentBalance, card.currency)}',
+                  style: GVTxt.xs(c),
+                ),
+                const SizedBox(height: 14),
+                GVTextField(
+                  controller: limitCtrl,
+                  hintText: 'Cupo total (ej: 4000000)',
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GVTextField(
+                        controller: cutCtrl,
+                        hintText: 'Día corte (1-31)',
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GVTextField(
+                        controller: dueCtrl,
+                        hintText: 'Día pago (1-31)',
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                GVTextField(
+                  controller: minCtrl,
+                  hintText: 'Pago mínimo del extracto (opcional)',
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 18),
+                GVPillButton(
+                  label: saving ? 'Guardando…' : 'Guardar tarjeta',
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final lim = double.tryParse(limitCtrl.text.trim());
+                          final cut = int.tryParse(cutCtrl.text.trim());
+                          final due = int.tryParse(dueCtrl.text.trim());
+                          final minPay = double.tryParse(minCtrl.text.trim());
+                          if (lim == null && cut == null && due == null && minPay == null) {
+                            Navigator.pop(sheetCtx);
+                            return;
+                          }
+                          setSheetState(() => saving = true);
+                          try {
+                            await st.updateCreditCard(
+                              cardId: card.id,
+                              limit: lim,
+                              cutDay: (cut != null && cut >= 1 && cut <= 31) ? cut : null,
+                              dueDay: (due != null && due >= 1 && due <= 31) ? due : null,
+                              minimumPayment: minPay,
+                            );
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                          } catch (e) {
+                            setSheetState(() => saving = false);
+                            if (ctx.mounted) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(content: Text('No se pudo actualizar la tarjeta: $e')),
+                              );
+                            }
+                          }
+                        },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      limitCtrl.dispose();
+      cutCtrl.dispose();
+      dueCtrl.dispose();
+      minCtrl.dispose();
+    });
   }
 }

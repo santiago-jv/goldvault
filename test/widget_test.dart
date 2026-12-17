@@ -97,8 +97,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Home view is visible and not crushed by bottomNavigationBar
-    expect(find.text('Disponible este mes'), findsOneWidget);
-    final heroRect = tester.getRect(find.text('Disponible este mes'));
+    expect(find.text('Libre este mes'), findsOneWidget);
+    final heroRect = tester.getRect(find.text('Libre este mes'));
     expect(heroRect.top, lessThan(200));
 
     // Switch to Movs

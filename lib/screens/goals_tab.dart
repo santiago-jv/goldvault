@@ -41,6 +41,7 @@ class GoalsTab extends StatelessWidget {
             final idx = entry.key;
             final g = entry.value;
             final saved = state.goalSaved(g.id);
+            final pending = state.goalPending(g.id);
             final pct = g.target > 0 ? ((saved / g.target) * 100).clamp(0.0, 100.0) : 0.0;
             final done = pct >= 100;
             final accent = done ? c.green : c.blue;
@@ -105,6 +106,13 @@ class GoalsTab extends StatelessWidget {
                           ),
                         ],
                       ),
+                      if (pending > 0) ...[
+                        const SizedBox(height: 8),
+                        GVPillBadge(
+                          label: 'Por confirmar: ${formatMoney(pending)}',
+                          color: c.amber,
+                        ),
+                      ],
                     ],
                   ),
                 ),

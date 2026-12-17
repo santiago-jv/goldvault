@@ -197,7 +197,9 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     final id = Uri.encodeComponent((row['id'] ?? '').toString());
     final body = Map<String, dynamic>.from(row)
       ..remove('id')
-      ..remove('user_id');
+      ..remove('user_id')
+      ..remove('updated_at')
+      ..remove('created_at');
     final res = await _http
         .put(_uri('/api/v1/spaces/$id'), headers: _headers(), body: jsonEncode(body))
         .timeout(_httpTimeout);
@@ -209,7 +211,9 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     final id = Uri.encodeComponent((row['id'] ?? '').toString());
     final body = Map<String, dynamic>.from(row)
       ..remove('id')
-      ..remove('user_id');
+      ..remove('user_id')
+      ..remove('updated_at')
+      ..remove('created_at');
     final res = await _http
         .put(_uri('/api/v1/goals/$id'), headers: _headers(), body: jsonEncode(body))
         .timeout(_httpTimeout);
@@ -230,7 +234,10 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     final id = Uri.encodeComponent((row['id'] ?? '').toString());
     final body = Map<String, dynamic>.from(row)
       ..remove('id')
-      ..remove('user_id');
+      ..remove('user_id')
+      ..remove('updated_at')
+      ..remove('created_at')
+      ..remove('deleted_at');
     final res = await _http
         .put(_uri('/api/v1/movements/$id'), headers: _headers(), body: jsonEncode(body))
         .timeout(_httpTimeout);
@@ -489,19 +496,29 @@ class GoldVaultState extends ChangeNotifier {
 
   int get pendingIncomeTotal => pendingIncomeMovements.fold(0, (a, x) => a + x.amount);
 
-  int get monthExpense =>
-      activeMonthMovements.where((m) => m.type == 'expense').fold(0, (a, x) => a + x.amount);
+  int get monthExpense => activeMonthMovements
+      .where((m) => m.type == 'expense' && m.status == 'paid')
+      .fold(0, (a, x) => a + x.amount);
 
-  int get monthSaving =>
-      activeMonthMovements.where((m) => m.type == 'saving').fold(0, (a, x) => a + x.amount);
+  int get monthSaving => activeMonthMovements
+      .where((m) => m.type == 'saving' && m.status == 'paid')
+      .fold(0, (a, x) => a + x.amount);
+
+  int get pendingExpenseTotal => activeMonthMovements
+      .where(
+        (m) =>
+            (m.type == 'expense' || m.type == 'saving') &&
+            (m.status == 'pending' || m.status == 'planned'),
+      )
+      .fold(0, (a, x) => a + x.amount);
 
   int get monthDebtPayments => activeMonthMovements
       .where((m) => m.status == 'paid' && (m.type == 'card_payment' || m.type == 'loan_payment'))
       .fold(0, (a, x) => a + x.amount);
 
-  int get scheduledLoanPaymentsTotal {
+  List<({LoanItem loan, String dueDate, int amount})> get scheduledLoanPayments {
     final (fromDate, toDate) = activeCycleRange;
-    var total = 0.0;
+    final list = <({LoanItem loan, String dueDate, int amount})>[];
     for (final ln in spaceLoans) {
       if (ln.balance <= 0) continue;
       final due = ln.nextDueDate;
@@ -511,11 +528,14 @@ class GoldVaultState extends ChangeNotifier {
           cuota > 0 &&
           due.compareTo(fromDate) >= 0 &&
           due.compareTo(toDate) <= 0) {
-        total += cuota;
+        list.add((loan: ln, dueDate: due, amount: cuota.round()));
       }
     }
-    return total.round();
+    list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    return list;
   }
+
+  int get scheduledLoanPaymentsTotal => scheduledLoanPayments.fold(0, (a, item) => a + item.amount);
 
   int get openingBalance {
     _ensureCacheValid();
@@ -542,6 +562,30 @@ class GoldVaultState extends ChangeNotifier {
       monthExpense + monthSaving + monthDebtPayments + scheduledLoanPaymentsTotal;
 
   int get monthFreeCash => monthIncome - monthCommitted;
+
+  int get monthProjectedFreeCash =>
+      (monthIncome + pendingIncomeTotal) -
+      (monthExpense +
+          monthSaving +
+          monthDebtPayments +
+          scheduledLoanPaymentsTotal +
+          pendingExpenseTotal);
+
+  int get totalCardsDebtCop {
+    var total = 0.0;
+    for (final c in spaceCreditCards) {
+      total += c.currency == 'USD' ? c.currentBalance * fxRate : c.currentBalance;
+    }
+    return total.round();
+  }
+
+  int get totalLoansDebtCop {
+    var total = 0.0;
+    for (final l in spaceLoans) {
+      total += l.currency == 'USD' ? l.balance * fxRate : l.balance;
+    }
+    return total.round();
+  }
 
   int get totalLiquidBalanceCop {
     var total = 0.0;
@@ -579,7 +623,16 @@ class GoldVaultState extends ChangeNotifier {
         ..sort((a, b) => b.date.compareTo(a.date));
 
   int goalSaved(String goalId) => spaceMovements
-      .where((m) => m.type == 'saving' && m.goalId == goalId && m.status != 'cancelled')
+      .where((m) => m.type == 'saving' && m.goalId == goalId && m.status == 'paid')
+      .fold(0, (a, x) => a + x.amount);
+
+  int goalPending(String goalId) => spaceMovements
+      .where(
+        (m) =>
+            m.type == 'saving' &&
+            m.goalId == goalId &&
+            (m.status == 'pending' || m.status == 'planned'),
+      )
       .fold(0, (a, x) => a + x.amount);
 
   String goalName(String? goalId) {
@@ -1782,5 +1835,36 @@ class GoldVaultState extends ChangeNotifier {
       throw Exception(data['error'] ?? 'Error (${res.statusCode})');
     }
     await loadApiKeys();
+  }
+
+  /// Updates credit card metadata (limit, cut_day, due_day, minimum_payment) via goldvault-api.
+  Future<void> updateCreditCard({
+    required String cardId,
+    double? limit,
+    int? cutDay,
+    int? dueDay,
+    double? minimumPayment,
+  }) async {
+    if (session == null) return;
+    final body = <String, dynamic>{
+      'limit': ?limit,
+      'cut_day': ?cutDay,
+      'due_day': ?dueDay,
+      'minimum_payment': ?minimumPayment,
+    };
+    if (body.isEmpty) return;
+    final id = Uri.encodeComponent(cardId);
+    final res = await http
+        .patch(
+          Uri.parse('$apiBaseUrl/api/v1/credit-cards/$id'),
+          headers: _apiAuthHeaders(),
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 400 || data['ok'] == false) {
+      throw Exception(data['error'] ?? 'Error (${res.statusCode})');
+    }
+    await syncAll();
   }
 }
