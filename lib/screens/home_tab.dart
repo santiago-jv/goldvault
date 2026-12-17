@@ -789,11 +789,14 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w500),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  subtitle,
+                  style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w500),
+                  maxLines: 1,
+                ),
               ),
             ],
           ),
@@ -822,7 +825,7 @@ class _HomeTabState extends State<HomeTab> {
 
     final debtAccent = st.totalDebtCop > 0 ? c.red : c.green;
     final debtSubtitle = st.totalCardsDebtCop > 0 && st.totalLoansDebtCop > 0
-        ? 'Tarjetas ${_shortCop(st.totalCardsDebtCop)} · Prést. ${_shortCop(st.totalLoansDebtCop)}'
+        ? 'TC ${_shortCop(st.totalCardsDebtCop)} · Prést. ${_shortCop(st.totalLoansDebtCop)}'
         : st.totalLoansDebtCop > 0
         ? 'Préstamos ${_shortCop(st.totalLoansDebtCop)}'
         : st.totalCardsDebtCop > 0
@@ -949,6 +952,93 @@ class _HomeTabState extends State<HomeTab> {
     return 'Banco';
   }
 
+  IconData _accountTypeIcon(AccountItem acct) {
+    switch (_accountTypeLabel(acct)) {
+      case 'Ahorro':
+        return Icons.savings_rounded;
+      case 'Efectivo':
+        return Icons.payments_rounded;
+      case 'Billetera':
+        return Icons.account_balance_wallet_rounded;
+      default:
+        return Icons.account_balance_rounded;
+    }
+  }
+
+  Color _accountTypeColor(AccountItem acct, GVColors c) {
+    switch (_accountTypeLabel(acct)) {
+      case 'Ahorro':
+        return c.green;
+      case 'Efectivo':
+        return c.amber;
+      case 'Billetera':
+        return c.blue;
+      default:
+        return c.acc;
+    }
+  }
+
+  Widget _buildActiveAccountRow(GVColors c, GoldVaultState st, AccountItem acct) {
+    final typeLabel = _accountTypeLabel(acct);
+    final tint = _accountTypeColor(acct, c);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: c.card2,
+        borderRadius: BorderRadius.circular(GVRadius.control),
+        border: Border.all(color: c.line),
+      ),
+      child: Row(
+        children: [
+          GVSquircleIcon(
+            size: 34,
+            backgroundColor: tint.withValues(alpha: 0.14),
+            borderColor: tint.withValues(alpha: 0.24),
+            child: Icon(_accountTypeIcon(acct), size: 17, color: tint),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  acct.name,
+                  style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  typeLabel,
+                  style: GVTxt.xs2(c, color: c.mut),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatCurrency(acct.balance, acct.currency),
+                style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
+              ),
+              if (acct.currency == 'USD') ...[
+                const SizedBox(height: 2),
+                Text(
+                  '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
+                  style: GVTxt.xs2(c, color: c.mut, tabular: true),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildActiveAccountCard(GVColors c, GoldVaultState st, AccountItem acct) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -967,11 +1057,12 @@ class _HomeTabState extends State<HomeTab> {
                 child: Text(
                   acct.name,
                   style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 6),
-              Text(_accountTypeLabel(acct), style: GVTxt.xs2(c, color: c.mut)),
+              Text(_accountTypeLabel(acct), style: GVTxt.xs2(c, color: c.mut), maxLines: 1),
             ],
           ),
           const SizedBox(height: 8),
@@ -989,9 +1080,14 @@ class _HomeTabState extends State<HomeTab> {
               ),
               if (acct.currency == 'USD') ...[
                 const SizedBox(height: 2),
-                Text(
-                  '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
-                  style: GVTxt.xs2(c, color: c.mut, tabular: true),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
+                    style: GVTxt.xs2(c, color: c.mut, tabular: true),
+                    maxLines: 1,
+                  ),
                 ),
               ],
             ],
@@ -1079,21 +1175,39 @@ class _HomeTabState extends State<HomeTab> {
             ],
           ),
           const SizedBox(height: 10),
-          for (var i = 0; i < activeAccounts.length; i += 2) ...[
-            if (i > 0) const SizedBox(height: 10),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 460) {
+                return Column(
+                  children: [
+                    for (var i = 0; i < activeAccounts.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      _buildActiveAccountRow(c, st, activeAccounts[i]),
+                    ],
+                  ],
+                );
+              }
+              return Column(
                 children: [
-                  Expanded(child: _buildActiveAccountCard(c, st, activeAccounts[i])),
-                  if (i + 1 < activeAccounts.length) ...[
-                    const SizedBox(width: 10),
-                    Expanded(child: _buildActiveAccountCard(c, st, activeAccounts[i + 1])),
+                  for (var i = 0; i < activeAccounts.length; i += 2) ...[
+                    if (i > 0) const SizedBox(height: 10),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: _buildActiveAccountCard(c, st, activeAccounts[i])),
+                          if (i + 1 < activeAccounts.length) ...[
+                            const SizedBox(width: 10),
+                            Expanded(child: _buildActiveAccountCard(c, st, activeAccounts[i + 1])),
+                          ],
+                        ],
+                      ),
+                    ),
                   ],
                 ],
-              ),
-            ),
-          ],
+              );
+            },
+          ),
           if (zeroAccounts.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
@@ -1107,18 +1221,21 @@ class _HomeTabState extends State<HomeTab> {
                     borderRadius: BorderRadius.circular(GVRadius.control),
                     border: Border.all(color: c.line),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        acct.name,
-                        style: GVTxt.xs2(c, weight: FontWeight.w600, color: c.mut),
-                      ),
-                      Text(
-                        ' · ${formatCurrency(0, acct.currency)}',
-                        style: GVTxt.xs2(c, color: c.tertiary, tabular: true),
-                      ),
-                    ],
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: acct.name,
+                          style: GVTxt.xs2(c, weight: FontWeight.w600, color: c.mut),
+                        ),
+                        TextSpan(
+                          text: ' · ${formatCurrency(0, acct.currency)}',
+                          style: GVTxt.xs2(c, color: c.tertiary, tabular: true),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 );
               }).toList(),
@@ -1210,6 +1327,8 @@ class _HomeTabState extends State<HomeTab> {
                               ? metaParts.join(' · ')
                               : 'Configurar cupo, corte y pago mínimo',
                           style: GVTxt.xs2(c, color: metaParts.isNotEmpty ? c.mut : c.blue),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (card.limit > 0) ...[
@@ -1287,7 +1406,12 @@ class _HomeTabState extends State<HomeTab> {
                   ),
                   if (details.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text(details.join(' · '), style: GVTxt.xs2(c, color: c.mut)),
+                    Text(
+                      details.join(' · '),
+                      style: GVTxt.xs2(c, color: c.mut),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                   const SizedBox(height: 8),
                   GVAnimatedProgressBar(value: paidRatio, color: c.blue, height: 4),
