@@ -192,66 +192,41 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
     await _decodeOrThrow(res);
   }
 
-  @override
-  Future<void> upsertSpace(Map<String, dynamic> row) async {
-    final id = Uri.encodeComponent((row['id'] ?? '').toString());
-    final body = Map<String, dynamic>.from(row)
-      ..remove('id')
-      ..remove('user_id')
-      ..remove('updated_at')
-      ..remove('created_at');
+  Future<void> _put(String collection, Map<String, dynamic> row) async {
+    final id = Uri.encodeComponent(row['id'].toString());
+    const readOnly = {'id', 'user_id', 'created_at', 'updated_at', 'deleted_at', 'installments'};
+    final body = Map<String, dynamic>.of(row)..removeWhere((key, _) => readOnly.contains(key));
     final res = await _http
-        .put(_uri('/api/v1/spaces/$id'), headers: _headers(), body: jsonEncode(body))
+        .put(_uri('/api/v1/$collection/$id'), headers: _headers(), body: jsonEncode(body))
         .timeout(_httpTimeout);
     await _decodeOrThrow(res);
   }
 
-  @override
-  Future<void> upsertGoal(Map<String, dynamic> row) async {
-    final id = Uri.encodeComponent((row['id'] ?? '').toString());
-    final body = Map<String, dynamic>.from(row)
-      ..remove('id')
-      ..remove('user_id')
-      ..remove('updated_at')
-      ..remove('created_at');
+  Future<void> _delete(String collection, String id) async {
     final res = await _http
-        .put(_uri('/api/v1/goals/$id'), headers: _headers(), body: jsonEncode(body))
+        .delete(_uri('/api/v1/$collection/${Uri.encodeComponent(id)}'), headers: _headers())
         .timeout(_httpTimeout);
+    // The previous request may have succeeded before its response was lost.
+    if (res.statusCode == 404) {
+      final data = jsonDecode(res.body);
+      if (data is Map &&
+          data['error'] == (collection == 'goals' ? 'Goal not found.' : 'Movement not found.')) {
+        return;
+      }
+    }
     await _decodeOrThrow(res);
   }
 
   @override
-  Future<void> deleteGoal(String goalId) async {
-    final id = Uri.encodeComponent(goalId);
-    final res = await _http
-        .delete(_uri('/api/v1/goals/$id'), headers: _headers())
-        .timeout(_httpTimeout);
-    await _decodeOrThrow(res);
-  }
-
+  Future<void> upsertSpace(Map<String, dynamic> row) => _put('spaces', row);
   @override
-  Future<void> upsertMovement(Map<String, dynamic> row) async {
-    final id = Uri.encodeComponent((row['id'] ?? '').toString());
-    final body = Map<String, dynamic>.from(row)
-      ..remove('id')
-      ..remove('user_id')
-      ..remove('updated_at')
-      ..remove('created_at')
-      ..remove('deleted_at');
-    final res = await _http
-        .put(_uri('/api/v1/movements/$id'), headers: _headers(), body: jsonEncode(body))
-        .timeout(_httpTimeout);
-    await _decodeOrThrow(res);
-  }
-
+  Future<void> upsertGoal(Map<String, dynamic> row) => _put('goals', row);
   @override
-  Future<void> deleteMovement(String movementId) async {
-    final id = Uri.encodeComponent(movementId);
-    final res = await _http
-        .delete(_uri('/api/v1/movements/$id'), headers: _headers())
-        .timeout(_httpTimeout);
-    await _decodeOrThrow(res);
-  }
+  Future<void> deleteGoal(String goalId) => _delete('goals', goalId);
+  @override
+  Future<void> upsertMovement(Map<String, dynamic> row) => _put('movements', row);
+  @override
+  Future<void> deleteMovement(String movementId) => _delete('movements', movementId);
 }
 
 class PendingSyncOp {
@@ -338,7 +313,62 @@ class GoldVaultState extends ChangeNotifier {
   bool get isNativeIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   SupabaseClient get sb => Supabase.instance.client;
-  Session? session;
+  Session? _session;
+  Session? get session => _session;
+  int _epoch = 0;
+  int _revision = 0;
+  SharedPreferences? _prefs;
+  Future<bool>? _activeFlush;
+  bool _disposed = false;
+
+  set session(Session? next) {
+    final previous = _session?.user.id;
+    _session = next;
+    if (next?.user.id == previous) return;
+    _epoch++;
+    _activeSync = null;
+    _activeFlush = null;
+    _resyncRequested = false;
+    loadingCloud = cloudSynced = loadingApiKeys = false;
+    syncError = authError = apiKeysError = null;
+    lastSyncedAt = null;
+    lastDeletedMovement = null;
+    displayName = avatarUrl = null;
+    apiKeys = [];
+    movFilter = 'all';
+    movQuery = '';
+    _selectedYm = null;
+    curSpaceId = 'space_main';
+    fxRate = 4200;
+    _pendingOps.clear();
+    spaces = {};
+    movements = [];
+    accounts = [];
+    creditCards = [];
+    loans = [];
+    recurring = [];
+    _invalidateDerivedCaches();
+    final prefs = _prefs;
+    webhookToken = '';
+    if (prefs == null) return;
+    if (previous != null && prefs.getString('${_pendingOpsKey}_$previous') == null) {
+      unawaited(prefs.remove('gv_cache_$previous'));
+    }
+    if (previous != null || prefs.getString('gv_webhook_owner') != next?.user.id) {
+      unawaited(prefs.remove('gv_webhook_token'));
+      unawaited(prefs.remove('gv_webhook_owner'));
+    }
+    if (next != null) _restoreUser(prefs, next.user.id);
+  }
+
+  void _restoreUser(SharedPreferences prefs, String uid) {
+    webhookToken = prefs.getString('gv_webhook_token') ?? _generateToken();
+    unawaited(prefs.setString('gv_webhook_owner', uid));
+    unawaited(prefs.setString('gv_webhook_token', webhookToken));
+    _loadLocalCache(prefs, uid);
+    _loadPendingOps(prefs, uid);
+  }
+
   bool initialized = false;
   bool loadingCloud = false;
   bool cloudSynced = false;
@@ -354,7 +384,9 @@ class GoldVaultState extends ChangeNotifier {
   List<CreditCardItem> creditCards = [];
   List<LoanItem> loans = [];
   List<RecurringItem> recurring = [];
-  String ym = currentYm();
+  String? _selectedYm;
+  String get ym => _selectedYm ?? cycleMonth(DateTime.now(), curSpace.cycleStartDay);
+  set ym(String value) => _selectedYm = value;
   String movFilter = 'all';
   String movQuery = '';
 
@@ -444,6 +476,7 @@ class GoldVaultState extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    if (_disposed) return;
     _invalidateDerivedCaches();
     super.notifyListeners();
   }
@@ -528,7 +561,11 @@ class GoldVaultState extends ChangeNotifier {
           cuota > 0 &&
           due.compareTo(fromDate) >= 0 &&
           due.compareTo(toDate) <= 0) {
-        list.add((loan: ln, dueDate: due, amount: cuota.round()));
+        list.add((
+          loan: ln,
+          dueDate: due,
+          amount: (ln.currency == 'USD' ? cuota * fxRate : cuota).round(),
+        ));
       }
     }
     list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
@@ -707,20 +744,16 @@ class GoldVaultState extends ChangeNotifier {
     try {
       final prefs = preloadedPrefs ?? await SharedPreferences.getInstance();
       themePref = prefs.getString('gv_theme') ?? 'auto';
-      curSpaceId = prefs.getString('gv_cur_space') ?? 'space_main';
-      final savedToken = prefs.getString('gv_webhook_token');
-      if (savedToken != null && savedToken.isNotEmpty) {
-        webhookToken = savedToken;
-      } else {
-        webhookToken = _generateToken();
-        unawaited(prefs.setString('gv_webhook_token', webhookToken));
-      }
+      _prefs = prefs;
       androidListenerToggleOn = prefs.getBool('gv_bank_listener_on') ?? true;
-      _loadLocalCache(prefs);
-      _loadPendingOps(prefs);
+      if (session != null) _restoreUser(prefs, session!.user.id);
     } catch (_) {}
 
     _attachAuthListener();
+    if (session == null && _prefs != null) {
+      unawaited(_prefs!.remove('gv_webhook_token'));
+      unawaited(_prefs!.remove('gv_webhook_owner'));
+    }
 
     if (session != null) {
       loadingCloud = true;
@@ -747,6 +780,8 @@ class GoldVaultState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _epoch++;
     _authSub?.cancel();
     _connectivityTimer?.cancel();
     super.dispose();
@@ -896,7 +931,7 @@ class GoldVaultState extends ChangeNotifier {
       _attachAuthListener();
     }
 
-    notifyListeners();
+    if (wasOffline == isOnline || manual) notifyListeners();
 
     final shouldRecoverSync =
         isOnline &&
@@ -914,8 +949,8 @@ class GoldVaultState extends ChangeNotifier {
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final cop = data['rates']?['COP'];
-        if (cop != null) {
-          fxRate = (cop as num).toDouble();
+        if (cop is num && cop.isFinite && cop > 0) {
+          fxRate = cop.toDouble();
           notifyListeners();
         }
       }
@@ -946,13 +981,15 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   void setMovFilter(String f) {
+    if (movFilter == f) return;
     movFilter = f;
-    notifyListeners();
+    super.notifyListeners();
   }
 
   void setMovQuery(String q) {
+    if (movQuery == q) return;
     movQuery = q;
-    notifyListeners();
+    super.notifyListeners();
   }
 
   Future<void> googleLogin() async {
@@ -992,131 +1029,116 @@ class GoldVaultState extends ChangeNotifier {
     } catch (_) {}
     session = null;
     _lastUserId = null;
-    loadingCloud = false;
-    cloudSynced = false;
-    syncError = null;
-    lastSyncedAt = null;
-    _pendingOps.clear();
-    spaces.clear();
-    movements.clear();
-    accounts.clear();
-    creditCards.clear();
-    loans.clear();
-    recurring.clear();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('gv_cache_spaces');
-      await prefs.remove('gv_cache_movements');
-      await prefs.remove('gv_cache_accounts');
-      await prefs.remove('gv_cache_credit_cards');
-      await prefs.remove('gv_cache_loans');
-      await prefs.remove('gv_cache_recurring');
-      await prefs.remove(_pendingOpsKey);
-    } catch (_) {}
     notifyListeners();
   }
 
-  void _loadLocalCache(SharedPreferences prefs) {
+  void _loadLocalCache(SharedPreferences prefs, String uid) {
     try {
-      final spRaw = prefs.getString('gv_cache_spaces');
-      final mvRaw = prefs.getString('gv_cache_movements');
-      if (spRaw != null) {
-        final decoded = jsonDecode(spRaw) as Map<String, dynamic>;
-        spaces = decoded.map((k, v) {
-          final map = Map<String, dynamic>.from(v as Map);
-          final goalsRaw = (map['goals'] as List?) ?? [];
-          final goals = goalsRaw
-              .map((g) => GoalItem.fromJson(Map<String, dynamic>.from(g as Map)))
-              .toList();
-          return MapEntry(k, SpaceModel.fromRow(map, goals));
-        });
-      }
-      if (mvRaw != null) {
-        final list = jsonDecode(mvRaw) as List;
-        movements = list
-            .map((e) => MovementModel.fromRow(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      final acctsRaw = prefs.getString('gv_cache_accounts');
-      if (acctsRaw != null) {
-        accounts = (jsonDecode(acctsRaw) as List)
-            .map((e) => AccountItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      final cardsRaw = prefs.getString('gv_cache_credit_cards');
-      if (cardsRaw != null) {
-        creditCards = (jsonDecode(cardsRaw) as List)
-            .map((e) => CreditCardItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      final loansRaw = prefs.getString('gv_cache_loans');
-      if (loansRaw != null) {
-        loans = (jsonDecode(loansRaw) as List)
-            .map((e) => LoanItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      final recRaw = prefs.getString('gv_cache_recurring');
-      if (recRaw != null) {
-        recurring = (jsonDecode(recRaw) as List)
-            .map((e) => RecurringItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-    } catch (_) {}
+      final raw = prefs.getString('gv_cache_$uid');
+      if (raw == null) return;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      List<Map<String, dynamic>> rows(String field) =>
+          (data[field] as List).cast<Map<String, dynamic>>();
+      curSpaceId = data['current'] as String;
+      spaces = {
+        for (final row in rows('spaces'))
+          row['id'] as String: SpaceModel.fromRow(
+            row,
+            (row['goals'] as List).cast<Map<String, dynamic>>().map(GoalItem.fromJson).toList(),
+          ),
+      };
+      movements = rows('movements').map(MovementModel.fromRow).toList();
+      accounts = rows('accounts').map(AccountItem.fromJson).toList();
+      creditCards = rows('cards').map(CreditCardItem.fromJson).toList();
+      loans = rows('loans').map(LoanItem.fromJson).toList();
+      recurring = rows('recurring').map(RecurringItem.fromJson).toList();
+      final rate = (data['fx'] as num?)?.toDouble();
+      if (rate != null && rate.isFinite && rate > 0) fxRate = rate;
+    } on FormatException {
+      syncError = 'No se pudo leer la copia local. Vuelve a sincronizar.';
+    } on TypeError {
+      syncError = 'La copia local necesita actualizarse.';
+    }
   }
 
   Future<void> _saveLocalCache() async {
+    final uid = session?.user.id;
+    if (uid == null) return;
+    final epoch = _epoch;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final spMap = spaces.map((k, v) {
-        final r = v.toRow();
-        r['goals'] = v.goals.map((g) => g.toJson()).toList();
-        return MapEntry(k, r);
-      });
-      await prefs.setString('gv_cache_spaces', jsonEncode(spMap));
+      final prefs = _prefs ??= await SharedPreferences.getInstance();
+      if (epoch != _epoch) return;
       await prefs.setString(
-        'gv_cache_movements',
-        jsonEncode(movements.map((m) => m.toRow()).toList()),
+        'gv_cache_$uid',
+        jsonEncode({
+          'current': curSpaceId,
+          'spaces': spaces.values
+              .map((v) => {...v.toRow(), 'goals': v.goals.map((g) => g.toJson()).toList()})
+              .toList(),
+          'movements': movements.map((m) => m.toRow()).toList(),
+          'accounts': accounts.map((a) => a.toJson()).toList(),
+          'cards': creditCards.map((c) => c.toJson()).toList(),
+          'loans': loans.map((l) => l.toJson()).toList(),
+          'recurring': recurring.map((r) => r.toJson()).toList(),
+          'fx': fxRate,
+        }),
       );
-      await prefs.setString(
-        'gv_cache_accounts',
-        jsonEncode(accounts.map((a) => a.toJson()).toList()),
-      );
-      await prefs.setString(
-        'gv_cache_credit_cards',
-        jsonEncode(creditCards.map((c) => c.toJson()).toList()),
-      );
-      await prefs.setString('gv_cache_loans', jsonEncode(loans.map((l) => l.toJson()).toList()));
-      await prefs.setString(
-        'gv_cache_recurring',
-        jsonEncode(recurring.map((r) => r.toJson()).toList()),
-      );
-      await prefs.setString('gv_cur_space', curSpaceId);
-    } catch (_) {}
+    } catch (_) {
+      if (epoch == _epoch) syncError = 'No se pudo actualizar la copia local.';
+    }
   }
 
-  void _loadPendingOps(SharedPreferences prefs) {
+  void _loadPendingOps(SharedPreferences prefs, String uid) {
     try {
-      final raw = prefs.getString(_pendingOpsKey);
-      if (raw == null || raw.isEmpty) return;
-      final list = jsonDecode(raw) as List;
-      _pendingOps
-        ..clear()
-        ..addAll(list.map((e) => PendingSyncOp.fromJson(Map<String, dynamic>.from(e as Map))));
-    } catch (_) {}
+      final key = '${_pendingOpsKey}_$uid';
+      final scoped = prefs.getString(key);
+      final raw = scoped ?? prefs.getString(_pendingOpsKey);
+      if (raw == null) return;
+      final decoded = (jsonDecode(raw) as List)
+          .cast<Map<String, dynamic>>()
+          .map(PendingSyncOp.fromJson)
+          .toList();
+      // Older upserts carry an owner. Never replay an unowned delete across accounts.
+      final owned = decoded.where((op) => op.payload['user_id'] == uid);
+      _pendingOps.addAll(owned);
+      if (scoped == null && _pendingOps.isNotEmpty) {
+        unawaited(_migrateQueue(prefs, uid, decoded));
+      }
+    } catch (_) {
+      syncError = 'No se pudo leer la cola de cambios.';
+    }
+  }
+
+  Future<void> _migrateQueue(
+    SharedPreferences prefs,
+    String uid,
+    List<PendingSyncOp> legacy,
+  ) async {
+    final saved = await prefs.setString('${_pendingOpsKey}_$uid', jsonEncode(_pendingOps));
+    if (!saved) return;
+    legacy.removeWhere((op) => op.payload['user_id'] == uid);
+    if (legacy.isEmpty) {
+      await prefs.remove(_pendingOpsKey);
+    } else {
+      await prefs.setString(_pendingOpsKey, jsonEncode(legacy));
+    }
   }
 
   Future<void> _savePendingOps() async {
+    final uid = session?.user.id;
+    if (uid == null) return;
+    final epoch = _epoch;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (_pendingOps.isEmpty) {
-        await prefs.remove(_pendingOpsKey);
-      } else {
-        await prefs.setString(
-          _pendingOpsKey,
-          jsonEncode(_pendingOps.map((e) => e.toJson()).toList()),
-        );
-      }
-    } catch (_) {}
+      final prefs = _prefs ??= await SharedPreferences.getInstance();
+      if (epoch != _epoch) return;
+      final key = '${_pendingOpsKey}_$uid';
+      final saved = _pendingOps.isEmpty
+          ? await prefs.remove(key)
+          : await prefs.setString(key, jsonEncode(_pendingOps));
+      if (!saved && epoch == _epoch) syncError = 'No se pudo guardar la cola en este dispositivo.';
+    } catch (_) {
+      if (epoch == _epoch) syncError = 'No se pudo guardar la cola en este dispositivo.';
+    }
   }
 
   Future<void> _enqueuePendingOp(PendingSyncOp op) async {
@@ -1146,16 +1168,15 @@ class GoldVaultState extends ChangeNotifier {
 
   Future<bool> _executePendingOp(PendingSyncOp op) async {
     final uid = session?.user.id;
+    if (uid == null || op.payload['user_id'] != uid) throw StateError('Invalid queue owner');
     switch (op.kind) {
       case 'upsert_space':
         final row = Map<String, dynamic>.from(op.payload);
-        if (uid != null) row['user_id'] = uid;
         row['updated_at'] = DateTime.now().toIso8601String();
         await _cloud.upsertSpace(row);
         return true;
       case 'upsert_goal':
         final row = Map<String, dynamic>.from(op.payload);
-        if (uid != null) row['user_id'] = uid;
         row['updated_at'] = DateTime.now().toIso8601String();
         await _cloud.upsertGoal(row);
         return true;
@@ -1164,7 +1185,6 @@ class GoldVaultState extends ChangeNotifier {
         return true;
       case 'upsert_movement':
         final row = Map<String, dynamic>.from(op.payload);
-        if (uid != null) row['user_id'] = uid;
         row['updated_at'] = DateTime.now().toIso8601String();
         await _cloud.upsertMovement(row);
         return true;
@@ -1173,7 +1193,6 @@ class GoldVaultState extends ChangeNotifier {
         return true;
       case 'upsert_profile':
         final row = Map<String, dynamic>.from(op.payload);
-        if (uid != null) row['user_id'] = uid;
         row['updated_at'] = DateTime.now().toIso8601String();
         await _cloud.upsertProfile(row);
         return true;
@@ -1186,27 +1205,56 @@ class GoldVaultState extends ChangeNotifier {
   /// Returns true only when all pending operations have been confirmed by the cloud.
   Future<bool> _flushPendingOps() async {
     if (_pendingOps.isEmpty) return true;
-    final ordered = List<PendingSyncOp>.from(_pendingOps)
-      ..sort((a, b) {
-        final p = a.flushPriority.compareTo(b.flushPriority);
-        return p != 0 ? p : a.queuedAt.compareTo(b.queuedAt);
-      });
+    if (!isOnline || session == null) return false;
+    final active = _activeFlush;
+    if (active != null) return active;
+    final epoch = _epoch;
+    final future = _drainQueue(epoch);
+    _activeFlush = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_activeFlush, future)) _activeFlush = null;
+    }
+  }
 
-    for (final op in ordered) {
+  Future<bool> _drainQueue(int epoch) async {
+    while (epoch == _epoch && _pendingOps.isNotEmpty && isOnline) {
+      final op = _pendingOps.reduce((a, b) => a.flushPriority <= b.flushPriority ? a : b);
       try {
         await _executePendingOp(op);
-        _pendingOps.removeWhere(
-          (e) =>
-              e.entityFamily == op.entityFamily && e.entityId == op.entityId && e.kind == op.kind,
-        );
+        if (epoch != _epoch) return false;
+        // A newer edit may have replaced this exact operation during the request.
+        _pendingOps.remove(op);
         await _savePendingOps();
       } catch (e) {
+        if (epoch != _epoch) return false;
+        if (!_pendingOps.contains(op)) continue;
         syncError = _formatSyncFailure(e, action: 'subir cambios pendientes');
-        await _savePendingOps();
         return false;
       }
     }
-    return true;
+    return epoch == _epoch && !hasPendingSync;
+  }
+
+  Future<void> _write(String kind, String id, Map<String, dynamic> payload) async {
+    final uid = session?.user.id;
+    if (uid == null) return;
+    final epoch = _epoch;
+    _revision++;
+    await _enqueuePendingOp(
+      PendingSyncOp(
+        kind: kind,
+        entityId: id,
+        payload: {...payload, 'user_id': uid},
+        queuedAt: DateTime.now().toIso8601String(),
+      ),
+    );
+    if (epoch != _epoch) return;
+    final flushed = await _flushPendingOps();
+    if (epoch != _epoch) return;
+    if (flushed && cloudSynced && !hasPendingSync) syncError = null;
+    notifyListeners();
   }
 
   Future<bool> retrySync() async {
@@ -1230,12 +1278,12 @@ class GoldVaultState extends ChangeNotifier {
     bool shouldResync = false;
     try {
       ok = await future;
-      shouldResync = _resyncRequested && session != null;
+      shouldResync = identical(_activeSync, future) && _resyncRequested && session != null;
     } finally {
       if (identical(_activeSync, future)) {
         _activeSync = null;
+        _resyncRequested = false;
       }
-      _resyncRequested = false;
     }
     if (shouldResync) {
       return syncAll();
@@ -1244,7 +1292,8 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   Future<bool> _runSyncAll() async {
-    if (session == null) return false;
+    if (session == null || !isOnline) return false;
+    final epoch = _epoch;
     loadingCloud = true;
     notifyListeners();
     try {
@@ -1255,13 +1304,20 @@ class GoldVaultState extends ChangeNotifier {
 
       // 1. Always push queued local mutations before pulling remote state
       // so unsynced user edits are never overwritten by stale cloud rows.
+      if (epoch != _epoch) return false;
+      final revision = _revision;
       final flushed = await _flushPendingOps();
-      if (!flushed) {
+      if (epoch != _epoch || !flushed) {
         return false;
       }
 
       // 2. Pull fresh state from cloud
       final snapshot = await _cloud.fetchAll();
+      if (epoch != _epoch) return false;
+      if (revision != _revision || hasPendingSync) {
+        _resyncRequested = true;
+        return false;
+      }
 
       final goalsBySpace = <String, List<GoalItem>>{};
       for (final map in snapshot.goals) {
@@ -1286,7 +1342,9 @@ class GoldVaultState extends ChangeNotifier {
       creditCards = snapshot.creditCards.map(CreditCardItem.fromJson).toList();
       loans = snapshot.loans.map(LoanItem.fromJson).toList();
       recurring = snapshot.recurring.map(RecurringItem.fromJson).toList();
-      if (snapshot.fxRateUsdCop != null && snapshot.fxRateUsdCop! > 0) {
+      if (snapshot.fxRateUsdCop != null &&
+          snapshot.fxRateUsdCop!.isFinite &&
+          snapshot.fxRateUsdCop! > 0) {
         fxRate = snapshot.fxRateUsdCop!;
       }
       if (spaces.isNotEmpty && !spaces.containsKey(curSpaceId)) {
@@ -1302,15 +1360,17 @@ class GoldVaultState extends ChangeNotifier {
           webhookToken = dbToken;
           try {
             final prefs = await SharedPreferences.getInstance();
+            if (epoch != _epoch) return false;
             await prefs.setString('gv_webhook_token', webhookToken);
           } catch (_) {}
-        } else {
+        } else if (_cloud is SupabaseCloudAdapter) {
           await pushProfile();
         }
       } else {
         await pushProfile();
       }
 
+      if (epoch != _epoch) return false;
       cloudSynced = true;
       if (_pendingOps.isEmpty) {
         syncError = null;
@@ -1319,11 +1379,13 @@ class GoldVaultState extends ChangeNotifier {
       await _saveLocalCache();
       return _pendingOps.isEmpty;
     } catch (e) {
-      syncError = _formatSyncFailure(e, action: 'sincronizar tus datos');
+      if (epoch == _epoch) syncError = _formatSyncFailure(e, action: 'sincronizar tus datos');
       return false;
     } finally {
-      loadingCloud = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        loadingCloud = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1337,24 +1399,7 @@ class GoldVaultState extends ChangeNotifier {
       'default_space_id': spaces.isNotEmpty ? curSpace.id : 'space_main',
       'updated_at': DateTime.now().toIso8601String(),
     };
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('gv_webhook_token', webhookToken);
-    } catch (_) {}
-    try {
-      await _cloud.upsertProfile(row);
-    } catch (e) {
-      await _enqueuePendingOp(
-        PendingSyncOp(
-          kind: 'upsert_profile',
-          entityId: 'profile',
-          payload: row,
-          queuedAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      syncError = _formatSyncFailure(e, action: 'guardar tu perfil');
-      notifyListeners();
-    }
+    await _write('upsert_profile', 'profile', row);
   }
 
   String get userDisplayName {
@@ -1376,10 +1421,9 @@ class GoldVaultState extends ChangeNotifier {
     final sp = SpaceModel.fromTemplate(tpl, first: spaces.isEmpty);
     spaces[sp.id] = sp;
     curSpaceId = sp.id;
-    await _saveLocalCache();
-    notifyListeners();
+    final epoch = _epoch;
     await pushSpaceFull(sp);
-    await pushProfile();
+    if (epoch == _epoch) await pushProfile();
   }
 
   Future<void> createNewSpace(String name, String emoji) async {
@@ -1387,53 +1431,43 @@ class GoldVaultState extends ChangeNotifier {
     sp.emoji = emoji.isNotEmpty ? emoji : '💼';
     spaces[sp.id] = sp;
     curSpaceId = sp.id;
-    await _saveLocalCache();
-    notifyListeners();
+    final epoch = _epoch;
     await pushSpaceFull(sp);
-    await pushProfile();
+    if (epoch == _epoch) await pushProfile();
   }
 
   Future<void> switchSpace(String id) async {
     if (!spaces.containsKey(id)) return;
     curSpaceId = id;
+    _selectedYm = null;
     await _saveLocalCache();
     notifyListeners();
     await pushProfile();
   }
 
   Future<void> pushSpace(SpaceModel sp) async {
-    await _saveLocalCache();
     notifyListeners();
+    final cache = _saveLocalCache();
     if (session == null) return;
     final row = sp.toRow();
     row['user_id'] = session!.user.id;
     row['updated_at'] = DateTime.now().toIso8601String();
-    try {
-      await _cloud.upsertSpace(row);
-    } catch (e) {
-      await _enqueuePendingOp(
-        PendingSyncOp(
-          kind: 'upsert_space',
-          entityId: sp.id,
-          payload: row,
-          queuedAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      syncError = _formatSyncFailure(e, action: 'guardar tu espacio');
-      notifyListeners();
-    }
+    await _write('upsert_space', sp.id, row);
+    await cache;
   }
 
   Future<void> pushSpaceFull(SpaceModel sp) async {
+    final epoch = _epoch;
     await pushSpace(sp);
     for (final g in sp.goals) {
+      if (epoch != _epoch) return;
       await pushGoal(g, sp.id);
     }
   }
 
   Future<void> pushGoal(GoalItem g, String spaceId) async {
-    await _saveLocalCache();
     notifyListeners();
+    final cache = _saveLocalCache();
     if (session == null) return;
     final row = {
       'id': g.id,
@@ -1444,45 +1478,68 @@ class GoldVaultState extends ChangeNotifier {
       'achieved_at': g.achievedAt,
       'updated_at': DateTime.now().toIso8601String(),
     };
-    try {
-      await _cloud.upsertGoal(row);
-    } catch (e) {
-      await _enqueuePendingOp(
-        PendingSyncOp(
-          kind: 'upsert_goal',
-          entityId: g.id,
-          payload: row,
-          queuedAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      syncError = _formatSyncFailure(e, action: 'guardar la meta');
-      notifyListeners();
-    }
+    await _write('upsert_goal', g.id, row);
+    await cache;
   }
 
   Future<void> deleteGoal(String goalId) async {
     curSpace.goals.removeWhere((g) => g.id == goalId);
-    await _saveLocalCache();
     notifyListeners();
+    final cache = _saveLocalCache();
     if (session == null) return;
-    try {
-      await _cloud.deleteGoal(goalId);
-    } catch (e) {
-      await _enqueuePendingOp(
-        PendingSyncOp(
-          kind: 'delete_goal',
-          entityId: goalId,
-          payload: const {},
-          queuedAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      syncError = _formatSyncFailure(e, action: 'eliminar la meta');
-      notifyListeners();
+    await _write('delete_goal', goalId, const {});
+    await cache;
+  }
+
+  // Mirror the API for immediate feedback while offline. A later bootstrap
+  // replaces these estimates with the authoritative account snapshots.
+  void _applyLocalBalance(MovementModel mv, int sign) {
+    if (mv.status != 'paid' || mv.isSpecializedType || mv.account == null) return;
+    final name = normText(mv.account!);
+    double cents(double amount) => (amount * 100).round() / 100;
+    double amountIn(String currency) {
+      if (currency != 'USD') return mv.amount.toDouble();
+      final fx = mv.fx;
+      if (fx != null && fx.ccy == 'USD') return fx.amount;
+      final savedRate = mv.accountRate ?? fx?.rate;
+      final rate = savedRate != null && savedRate.isFinite && savedRate > 0 ? savedRate : fxRate;
+      if (sign > 0) mv.accountRate = rate;
+      return cents(mv.amount / rate);
     }
+
+    if (mv.paymentMethod == 'credit_card') {
+      if (mv.type != 'expense') return;
+      final i = creditCards.indexWhere((c) => c.spaceId == mv.space && normText(c.name) == name);
+      if (i < 0) return;
+      final card = creditCards[i];
+      creditCards[i] = CreditCardItem.fromJson({
+        ...card.toJson(),
+        'current_balance': max(0, cents(card.currentBalance + sign * amountIn(card.currency))),
+      });
+      return;
+    }
+    final i = accounts.indexWhere((a) => a.spaceId == mv.space && normText(a.name) == name);
+    if (i < 0) return;
+    final account = accounts[i];
+    final direction = mv.type == 'income' ? 1 : -1;
+    accounts[i] = AccountItem.fromJson({
+      ...account.toJson(),
+      'balance': cents(account.balance + sign * direction * amountIn(account.currency)),
+      'balance_as_of': mv.date,
+    });
   }
 
   Future<void> saveMovement(MovementModel mv, {bool saveAsFrequent = false, int? freqDay}) async {
+    final epoch = _epoch;
     final idx = movements.indexWhere((x) => x.id == mv.id);
+    if (idx >= 0) {
+      final old = movements[idx];
+      if (mv.account == old.account && mv.date == old.date && mv.fx == null) {
+        mv.accountRate ??= old.accountRate;
+      }
+      _applyLocalBalance(old, -1);
+    }
+    _applyLocalBalance(mv, 1);
     if (idx >= 0) {
       if (mv.autoBank != null) mv.autoReviewed = true;
       movements[idx] = mv;
@@ -1503,52 +1560,30 @@ class GoldVaultState extends ChangeNotifier {
             ),
           );
           await pushSpace(curSpace);
+          if (epoch != _epoch) return;
         }
       }
     }
-    await _saveLocalCache();
     notifyListeners();
+    final cache = _saveLocalCache();
     if (session == null) return;
     final row = mv.toRow();
     row['user_id'] = session!.user.id;
     row['updated_at'] = DateTime.now().toIso8601String();
-    try {
-      await _cloud.upsertMovement(row);
-    } catch (e) {
-      await _enqueuePendingOp(
-        PendingSyncOp(
-          kind: 'upsert_movement',
-          entityId: mv.id,
-          payload: row,
-          queuedAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      syncError = _formatSyncFailure(e, action: 'guardar el movimiento');
-      notifyListeners();
-    }
+    await _write('upsert_movement', mv.id, row);
+    await cache;
   }
 
   Future<void> deleteMovement(String id) async {
     final idx = movements.indexWhere((x) => x.id == id);
     if (idx < 0) return;
     lastDeletedMovement = movements.removeAt(idx);
-    await _saveLocalCache();
+    _applyLocalBalance(lastDeletedMovement!, -1);
     notifyListeners();
+    final cache = _saveLocalCache();
     if (session == null) return;
-    try {
-      await _cloud.deleteMovement(id);
-    } catch (e) {
-      await _enqueuePendingOp(
-        PendingSyncOp(
-          kind: 'delete_movement',
-          entityId: id,
-          payload: const {},
-          queuedAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      syncError = _formatSyncFailure(e, action: 'eliminar el movimiento');
-      notifyListeners();
-    }
+    await _write('delete_movement', id, const {});
+    await cache;
   }
 
   Future<void> undoDeleteMovement() async {
@@ -1577,6 +1612,8 @@ class GoldVaultState extends ChangeNotifier {
     String rawTitle = '',
     String rawApp = '',
   }) async {
+    if (session == null || !androidListenerToggleOn || spaces.isEmpty) return null;
+    final epoch = _epoch;
     final parsed = BankNotificationParser.parse(
       rawText: rawText,
       rawTitle: rawTitle,
@@ -1615,6 +1652,7 @@ class GoldVaultState extends ChangeNotifier {
     if (parsed.accountAdded) {
       await pushSpace(curSpace);
     }
+    if (epoch != _epoch) return null;
     await saveMovement(mv);
     return mv;
   }
@@ -1752,6 +1790,7 @@ class GoldVaultState extends ChangeNotifier {
 
   Future<void> loadApiKeys() async {
     if (session == null) return;
+    final epoch = _epoch;
     loadingApiKeys = true;
     apiKeysError = null;
     notifyListeners();
@@ -1763,14 +1802,17 @@ class GoldVaultState extends ChangeNotifier {
       if (res.statusCode >= 400 || data['ok'] == false) {
         throw Exception(data['error'] ?? 'Error (${res.statusCode})');
       }
+      if (epoch != _epoch) return;
       apiKeys = (data['api_keys'] as List? ?? [])
           .map((e) => ApiKeyItem.fromRow(Map<String, dynamic>.from(e as Map)))
           .toList();
     } catch (e) {
-      apiKeysError = 'No se pudieron cargar tus API Keys ($e)';
+      if (epoch == _epoch) apiKeysError = 'No se pudieron cargar las claves de API.';
     } finally {
-      loadingApiKeys = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        loadingApiKeys = false;
+        notifyListeners();
+      }
     }
   }
 

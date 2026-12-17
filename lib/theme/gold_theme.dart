@@ -194,7 +194,7 @@ class GVColors {
     green: Color(0xFF30D158),
     red: Color(0xFFFF453A),
     amber: Color(0xFFFF9F0A),
-    blue: Color(0xFF0A84FF),
+    blue: Color(0xFF56AAFF),
     placeholder: Color(0x66F5F5F7),
     chartPalette: [
       Color(0xFF0A84FF),
@@ -221,10 +221,10 @@ class GVColors {
     acc: Color(0xFF111113),
     acc2: Color(0xFF374151),
     ink: Color(0xFFFFFFFF),
-    green: Color(0xFF16A34A),
+    green: Color(0xFF087338),
     red: Color(0xFFDC2626),
-    amber: Color(0xFFD97706),
-    blue: Color(0xFF0071E3),
+    amber: Color(0xFF954A00),
+    blue: Color(0xFF005EBE),
     placeholder: Color(0x66111113),
     chartPalette: [
       Color(0xFF0071E3),

@@ -332,6 +332,7 @@ class GVTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String hintText;
   final IconData? prefixIcon;
+  final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final TextInputType? keyboardType;
@@ -341,6 +342,7 @@ class GVTextField extends StatelessWidget {
     this.controller,
     required this.hintText,
     this.prefixIcon,
+    this.suffixIcon,
     this.onChanged,
     this.onSubmitted,
     this.keyboardType,
@@ -364,6 +366,7 @@ class GVTextField extends StatelessWidget {
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: GVTxt.sm(c, color: c.placeholder),
+          suffixIcon: suffixIcon,
           prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: c.tertiary) : null,
           border: InputBorder.none,
           isDense: true,
@@ -398,9 +401,17 @@ class GVPillBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[Icon(icon, size: 11, color: fg), const SizedBox(width: 4)],
-          Text(
-            label,
-            style: GVTxt.xs2(c, color: fg, weight: FontWeight.w600, letterSpacing: 0),
+          Flexible(
+            child: Text(
+              label,
+              style: GVTxt.xs2(
+                c,
+                color: fg,
+                weight: FontWeight.w600,
+                letterSpacing: 0,
+                tabular: true,
+              ),
+            ),
           ),
         ],
       ),
@@ -520,9 +531,13 @@ class GVSyncBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
-    final message =
-        state.syncError ??
-        '${state.pendingSyncCount} cambio(s) pendiente(s) por sincronizar con la nube.';
+    final count = state.pendingSyncCount;
+    final message = !state.isOnline
+        ? 'Sin conexión. Tus cambios se sincronizarán al volver.'
+        : state.syncError ??
+              (count == 1
+                  ? 'Un cambio pendiente de sincronizar.'
+                  : '$count cambios pendientes de sincronizar.');
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -728,7 +743,7 @@ class GVMovementRow extends StatelessWidget {
                                 ),
                               if (movement.autoBank != null && movement.autoBank!.isNotEmpty) ...[
                                 if (meta.isNotEmpty) const SizedBox(width: 6),
-                                GVPillBadge(label: '⚡ ${movement.autoBank!}'),
+                                Flexible(child: GVPillBadge(label: '⚡ ${movement.autoBank!}')),
                               ],
                             ],
                           );
@@ -738,25 +753,41 @@ class GVMovementRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '$sign${formatMoney(movement.amount)}',
-                      style: GVTxt.body(c, weight: FontWeight.w600, color: amtColor, tabular: true),
-                    ),
-                    if (showStatusBadge) ...[
-                      const SizedBox(height: 4),
-                      AnimatedSwitcher(
-                        duration: GVMotion.fast,
-                        child: GVPillBadge(
-                          key: ValueKey<String>(movement.status),
-                          label: statusLabel,
-                          color: statusColor,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: (MediaQuery.sizeOf(context).width * 0.43).clamp(120, 220),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '$sign${formatMoney(movement.amount)}',
+                          style: GVTxt.body(
+                            c,
+                            weight: FontWeight.w600,
+                            color: amtColor,
+                            tabular: true,
+                          ),
                         ),
                       ),
+                      if (showStatusBadge) ...[
+                        const SizedBox(height: 4),
+                        AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : GVMotion.fast,
+                          child: GVPillBadge(
+                            key: ValueKey<String>(movement.status),
+                            label: statusLabel,
+                            color: statusColor,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -770,6 +801,7 @@ class GVMovementRow extends StatelessWidget {
       ),
     );
 
+    if (movement.isSpecializedType) return rowContent;
     final canTogglePaid = !isInc || movement.status != 'paid';
     return Dismissible(
       key: ValueKey<String>('mv-row-${movement.id}'),
@@ -786,19 +818,24 @@ class GVMovementRow extends StatelessWidget {
       },
       onDismissed: (_) async {
         final deleted = MovementModel.fromRow(movement.toRow());
-        await state.deleteMovement(deleted.id);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+        final messenger = ScaffoldMessenger.of(context);
+        final owner = state.session?.user.id;
+        final deletion = state.deleteMovement(deleted.id);
+        if (messenger.mounted) {
+          messenger.showSnackBar(
             SnackBar(
               content: Text('Eliminado: ${deleted.desc.isNotEmpty ? deleted.desc : sub}'),
               action: SnackBarAction(
                 label: 'Deshacer',
                 textColor: Colors.white,
-                onPressed: () => state.saveMovement(deleted),
+                onPressed: () {
+                  if (owner == state.session?.user.id) state.saveMovement(deleted);
+                },
               ),
             ),
           );
         }
+        await deletion;
       },
       background: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),

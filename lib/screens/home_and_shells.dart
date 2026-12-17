@@ -34,6 +34,7 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
 
   void _selectTab(int next) {
     if (next == tabIndex) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _prevTabIndex = tabIndex;
       tabIndex = next;
@@ -63,16 +64,62 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
   }
 
   void _openMovementSheet({MovementModel? editing, MovementModel? prefilled}) {
+    if (editing != null && editing.isSpecializedType) {
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (context) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  editing.desc.isEmpty ? 'Detalle del movimiento' : editing.desc,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatMoney(editing.amount),
+                    style: GVTxt.display(GVColors.of(context)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  [
+                    shortDateEs(editing.date),
+                    ?editing.account,
+                    if (editing.type == 'transfer' && editing.source != null) '→ ${editing.source}',
+                  ].join(' · '),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Este registro está vinculado a un saldo. Para evitar descuadres, aquí solo puedes consultarlo.',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      sheetAnimationStyle: const AnimationStyle(
-        duration: GVMotion.medium,
-        reverseDuration: Duration(milliseconds: 210),
-        curve: GVMotion.standard,
-        reverseCurve: Curves.easeInCubic,
-      ),
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: GVMotion.medium,
+              reverseDuration: Duration(milliseconds: 210),
+              curve: GVMotion.standard,
+              reverseCurve: Curves.easeInCubic,
+            ),
       builder: (_) => MovementSheet(state: widget.state, editing: editing, prefilled: prefilled),
     );
   }
@@ -93,68 +140,185 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
     final c = GVColors.of(context);
     final st = widget.state;
 
+    final wide = MediaQuery.sizeOf(context).width >= 920;
     return ListenableBuilder(
       listenable: st,
-      builder: (context, _) => Scaffold(
-        backgroundColor: c.bg,
-        body: SafeArea(
-          bottom: false,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 540),
-              child: Column(
-                children: [
-                  if (st.syncError != null || st.hasPendingSync) GVSyncBanner(state: st),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 230),
-                      switchInCurve: GVMotion.standard,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        final forward = tabIndex >= _prevTabIndex;
-                        final beginX = forward ? 0.03 : -0.03;
-                        final slide = Tween<Offset>(
-                          begin: Offset(beginX, 0),
-                          end: Offset.zero,
-                        ).animate(animation);
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(position: slide, child: child),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey<int>(tabIndex),
-                        child: switch (tabIndex) {
-                          0 => HomeTab(
-                            state: st,
-                            quickController: _quickCtrl,
-                            onSubmitQuickEntry: _submitQuickEntry,
-                            onOpenSheet: _openMovementSheet,
-                            onNavigateMovements: () => _selectTab(1),
-                          ),
-                          1 => MovementsTab(state: st, onOpenSheet: _openMovementSheet),
-                          2 => GoalsTab(state: st),
-                          _ => SettingsTab(
-                            state: st,
-                            customBankController: _customBankCtrl,
-                            onNavigateHome: () => _selectTab(0),
-                          ),
-                        },
+      builder: (context, _) {
+        final content = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: wide ? 780 : 580),
+          child: Column(
+            children: [
+              if (!st.isOnline || st.syncError != null || st.hasPendingSync)
+                GVSyncBanner(state: st),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 230),
+                  switchInCurve: GVMotion.standard,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    final forward = tabIndex >= _prevTabIndex;
+                    final beginX = forward ? 0.03 : -0.03;
+                    final slide = Tween<Offset>(
+                      begin: Offset(beginX, 0),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: slide,
+                        child: RepaintBoundary(child: child),
                       ),
-                    ),
+                    );
+                  },
+                  child: KeyedSubtree(
+                    key: ValueKey<int>(tabIndex),
+                    child: switch (tabIndex) {
+                      0 => HomeTab(
+                        state: st,
+                        quickController: _quickCtrl,
+                        onSubmitQuickEntry: _submitQuickEntry,
+                        onOpenSheet: _openMovementSheet,
+                        onNavigateMovements: () => _selectTab(1),
+                      ),
+                      1 => MovementsTab(state: st, onOpenSheet: _openMovementSheet),
+                      2 => GoalsTab(state: st),
+                      _ => SettingsTab(
+                        state: st,
+                        customBankController: _customBankCtrl,
+                        onNavigateHome: () => _selectTab(0),
+                      ),
+                    },
                   ),
+                ),
+              ),
+            ],
+          ),
+        );
+        return Scaffold(
+          backgroundColor: c.bg,
+          body: SafeArea(
+            bottom: wide,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: wide
+                  ? ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1060),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _DesktopNavigation(
+                            selected: tabIndex,
+                            onSelect: _selectTab,
+                            onAdd: () => _openMovementSheet(),
+                          ),
+                          VerticalDivider(width: 1, thickness: 1, color: c.line),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                              child: content,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : content,
+            ),
+          ),
+          bottomNavigationBar: wide
+              ? null
+              : GVGlassDock(
+                  selectedIndex: tabIndex,
+                  onSelect: _selectTab,
+                  onAdd: () => _openMovementSheet(),
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _DesktopNavigation extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onAdd;
+
+  const _DesktopNavigation({required this.selected, required this.onSelect, required this.onAdd});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = GVColors.of(context);
+    const sections = [
+      (Icons.home_rounded, 'Inicio'),
+      (Icons.format_list_bulleted_rounded, 'Movimientos'),
+      (Icons.track_changes_rounded, 'Metas'),
+      (Icons.tune_rounded, 'Ajustes'),
+    ];
+    return SizedBox(
+      width: 244,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 28, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Icon(Icons.account_balance_wallet_rounded, color: c.acc, size: 26),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text('GoldVault', style: GVTxt.h2(c))),
                 ],
               ),
             ),
-          ),
-        ),
-        bottomNavigationBar: GVGlassDock(
-          selectedIndex: tabIndex,
-          onSelect: _selectTab,
-          onAdd: () => _openMovementSheet(),
+            const SizedBox(height: 32),
+            for (final (index, item) in sections.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Semantics(
+                  selected: selected == index,
+                  button: true,
+                  child: Material(
+                    animationDuration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : GVMotion.fast,
+                    color: selected == index ? c.acc.withValues(alpha: 0.14) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(GVRadius.control),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(GVRadius.control),
+                      onTap: () => onSelect(index),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(item.$1, size: 21, color: selected == index ? c.acc : c.mut),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                item.$2,
+                                style: GVTxt.body(
+                                  c,
+                                  weight: selected == index ? FontWeight.w700 : FontWeight.w500,
+                                  color: selected == index ? c.txt : c.mut,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 20),
+            GVPillButton(
+              label: 'Nuevo movimiento',
+              leading: Icon(Icons.add_rounded, size: 18, color: c.ink),
+              onPressed: onAdd,
+              compact: true,
+            ),
+          ],
         ),
       ),
     );

@@ -67,7 +67,28 @@ class GoalsTab extends StatelessWidget {
                           const SizedBox(width: 8),
                           GVPillBadge(label: '${pct.toStringAsFixed(0)}%', color: accent),
                           IconButton(
-                            onPressed: () => state.deleteGoal(g.id),
+                            onPressed: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (dialog) => AlertDialog(
+                                  title: const Text('¿Eliminar meta?'),
+                                  content: Text('Eliminarás «${g.name}» de tus metas.'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialog, false),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialog, true),
+                                      child: Text('Eliminar', style: TextStyle(color: c.red)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed == true && context.mounted) {
+                                await state.deleteGoal(g.id);
+                              }
+                            },
                             icon: Icon(Icons.delete_outline_rounded, size: 18, color: c.mut),
                             visualDensity: VisualDensity.compact,
                             tooltip: 'Eliminar meta',
@@ -75,33 +96,21 @@ class GoalsTab extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      GVAnimatedProgressBar(
-                        value: (pct / 100.0).clamp(0.02, 1.0),
-                        color: accent,
-                        height: 6,
-                      ),
+                      GVAnimatedProgressBar(value: pct / 100.0, color: accent, height: 6),
                       const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
                         children: [
-                          Flexible(
-                            child: Text(
-                              '${formatMoney(saved)} ahorrado',
-                              style: GVTxt.xs(c, tabular: true),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'Meta: ${formatMoney(g.target)}',
-                              style: GVTxt.xs(
-                                c,
-                                weight: FontWeight.w600,
-                                color: c.txt,
-                                tabular: true,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                          Text('${formatMoney(saved)} ahorrado', style: GVTxt.xs(c, tabular: true)),
+                          Text(
+                            'Meta de ${formatMoney(g.target)}',
+                            style: GVTxt.xs(
+                              c,
+                              weight: FontWeight.w600,
+                              color: c.txt,
+                              tabular: true,
                             ),
                           ),
                         ],

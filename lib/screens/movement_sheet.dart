@@ -29,7 +29,13 @@ class _MovementSheetState extends State<MovementSheet> {
   late String? goalId;
   late String status;
   late String date;
-  bool saveFreq = false;
+  bool _busy = false;
+  String? _error;
+  late final double _rate;
+  late final String? _owner;
+  late final String _space;
+  bool get _sameContext =>
+      _owner == widget.state.session?.user.id && _space == widget.state.curSpace.id;
 
   @override
   void initState() {
@@ -37,9 +43,17 @@ class _MovementSheetState extends State<MovementSheet> {
     final sp = widget.state.curSpace;
     final src = widget.editing ?? widget.prefilled;
     type = src?.type ?? 'expense';
-    currency = 'COP';
+    _owner = widget.state.session?.user.id;
+    _space = sp.id;
+    final fx = src?.fx;
+    currency = fx?.ccy == 'USD' && fx!.amount > 0 ? 'USD' : 'COP';
+    _rate = fx != null && fx.rate.isFinite && fx.rate > 0 ? fx.rate : widget.state.fxRate;
     amountCtrl = TextEditingController(
-      text: (src != null && src.amount > 0) ? src.amount.toString() : '',
+      text: currency == 'USD'
+          ? fx!.amount.toStringAsFixed(2)
+          : (src != null && src.amount > 0)
+          ? src.amount.toString()
+          : '',
     );
     descCtrl = TextEditingController(text: src?.desc ?? '');
     category = src?.category ?? (sp.categories.isNotEmpty ? sp.categories.first.name : 'Otros');
@@ -66,7 +80,14 @@ class _MovementSheetState extends State<MovementSheet> {
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
     final sp = widget.state.curSpace;
-    final rawAmt = double.tryParse(amountCtrl.text.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0;
+    final rawAmt = parseLedgerAmount(amountCtrl.text, currency) ?? 0.0;
+    final converted = currency == 'USD' ? rawAmt * _rate : rawAmt;
+    final valid =
+        converted.isFinite &&
+        converted >= 0.5 &&
+        converted <= 100000000000 &&
+        (currency != 'USD' || rawAmt <= 100000000);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Container(
       constraints: const BoxConstraints(maxWidth: 520),
@@ -142,33 +163,40 @@ class _MovementSheetState extends State<MovementSheet> {
                         style: GVTxt.h2(c, color: c.tertiary),
                       ),
                       const SizedBox(width: 4),
-                      IntrinsicWidth(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 28, maxWidth: 240),
-                          child: TextField(
-                            controller: amountCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            textAlign: TextAlign.start,
-                            style: GVTxt.display(c, color: c.txt),
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: '0',
-                              hintStyle: GVTxt.display(c, color: c.placeholder),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
+                      Flexible(
+                        child: IntrinsicWidth(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 28, maxWidth: 240),
+                            child: TextField(
+                              controller: amountCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              textAlign: TextAlign.start,
+                              style: GVTxt.display(c, color: c.txt).copyWith(
+                                fontSize: amountCtrl.text.length > 9
+                                    ? 20
+                                    : amountCtrl.text.length > 6
+                                    ? 26
+                                    : 36,
+                              ),
+                              onChanged: (_) => setState(() => _error = null),
+                              decoration: InputDecoration(
+                                hintText: '0',
+                                hintStyle: GVTxt.display(c, color: c.placeholder),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  if (currency == 'USD' && rawAmt > 0)
+                  if (currency == 'USD' && valid)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: GVPillBadge(
-                        label:
-                            '≈ ${formatMoney(rawAmt * widget.state.fxRate)} COP · 1 USD = ${formatMoney(widget.state.fxRate)}',
+                        label: '≈ ${formatMoney(converted)} COP · 1 USD = ${formatMoney(_rate)}',
                         color: c.acc,
                       ),
                     ),
@@ -206,7 +234,7 @@ class _MovementSheetState extends State<MovementSheet> {
                     pressedScale: 0.94,
                     haptic: true,
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
+                      duration: reduceMotion ? Duration.zero : GVMotion.fast,
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                       decoration: BoxDecoration(
                         color: on ? catCol.withValues(alpha: c.isDark ? 0.18 : 0.12) : c.card2,
@@ -279,8 +307,13 @@ class _MovementSheetState extends State<MovementSheet> {
             ),
             const SizedBox(height: 8),
             GVSegmentedControl<String>(
-              value: const ['paid', 'pending', 'planned'].contains(status) ? status : 'paid',
-              items: const [('paid', 'Pagado'), ('pending', 'Pendiente'), ('planned', 'Planeado')],
+              value: status,
+              items: [
+                ('paid', 'Pagado'),
+                ('pending', 'Pendiente'),
+                ('planned', 'Planeado'),
+                if (status == 'cancelled') ('cancelled', 'Cancelado'),
+              ],
               onChanged: (next) => setState(() => status = next),
             ),
             const SizedBox(height: 16),
@@ -341,56 +374,108 @@ class _MovementSheetState extends State<MovementSheet> {
               ),
             const SizedBox(height: 20),
 
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(_error!, style: GVTxt.sm(c, color: c.red)),
+                ),
+              ),
             // Save / delete actions
             GVPillButton(
-              label: 'Guardar movimiento',
-              onPressed: () async {
-                if (rawAmt <= 0) return;
-                final finalCop = currency == 'USD'
-                    ? (rawAmt * widget.state.fxRate).round()
-                    : rawAmt.round();
-                final effectiveMethod = type == 'income' ? 'account' : paymentMethod;
-                final effectiveAccount = (account != null && account!.trim().isNotEmpty)
-                    ? account!.trim()
-                    : (effectiveMethod == 'credit_card'
-                          ? 'Tarjeta de crédito'
-                          : (sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo'));
-                final mv = MovementModel(
-                  id: widget.editing?.id ?? genId('mv'),
-                  space: sp.id,
-                  date: date,
-                  dueDate: widget.editing?.dueDate,
-                  type: type,
-                  desc: descCtrl.text.trim(),
-                  amount: finalCop,
-                  category: type == 'expense' ? category : widget.editing?.category,
-                  account: effectiveAccount,
-                  paymentMethod: effectiveMethod,
-                  status: status,
-                  goalId: type == 'saving' ? goalId : null,
-                  source: type == 'income' ? source : widget.editing?.source,
-                  externalRef: widget.editing?.externalRef,
-                  installments: widget.editing?.installments,
-                  fx: currency == 'USD'
-                      ? FxInfo(ccy: 'USD', amount: rawAmt, rate: widget.state.fxRate)
-                      : widget.editing?.fx,
-                  autoBank: widget.editing?.autoBank,
-                  autoRaw: widget.editing?.autoRaw,
-                  autoReviewed: true,
-                );
-                await widget.state.saveMovement(mv, saveAsFrequent: saveFreq);
-                if (context.mounted) Navigator.pop(context);
-              },
+              label: _busy ? 'Guardando…' : 'Guardar movimiento',
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      if (_busy) return;
+                      if (!_sameContext) {
+                        Navigator.pop(context);
+                        return;
+                      }
+                      if (!valid ||
+                          descCtrl.text.trim().length > 160 ||
+                          (paymentMethod == 'credit_card' && account == null)) {
+                        setState(
+                          () => _error = !valid
+                              ? (currency == 'USD'
+                                    ? 'Ingresa un monto válido en USD, por ejemplo 12,50.'
+                                    : 'Ingresa un monto válido en pesos, por ejemplo 25.000.')
+                              : descCtrl.text.trim().length > 160
+                              ? 'Usa hasta 160 caracteres en la descripción.'
+                              : 'Selecciona o agrega una tarjeta.',
+                        );
+                        return;
+                      }
+                      setState(() => _busy = true);
+                      final original = widget.editing;
+                      final unchangedUsd =
+                          currency == 'USD' &&
+                          original?.fx?.ccy == 'USD' &&
+                          original?.fx?.amount == rawAmt;
+                      final finalCop = unchangedUsd ? original!.amount : converted.round();
+                      final effectiveMethod = type == 'income' ? 'account' : paymentMethod;
+                      final effectiveAccount = (account != null && account!.trim().isNotEmpty)
+                          ? account!.trim()
+                          : (effectiveMethod == 'credit_card'
+                                ? 'Tarjeta de crédito'
+                                : (sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo'));
+                      final mv = MovementModel(
+                        id: widget.editing?.id ?? genId('mv'),
+                        space: sp.id,
+                        date: date,
+                        dueDate: widget.editing?.dueDate,
+                        type: type,
+                        desc: descCtrl.text.trim(),
+                        amount: finalCop,
+                        category: type == 'expense' ? category : null,
+                        account: effectiveAccount,
+                        paymentMethod: effectiveMethod,
+                        status: status,
+                        goalId: type == 'saving' ? goalId : null,
+                        source: type == 'income' ? source : null,
+                        externalRef: widget.editing?.externalRef,
+                        installments: widget.editing?.installments,
+                        fx: currency == 'USD'
+                            ? FxInfo(ccy: 'USD', amount: rawAmt, rate: _rate)
+                            : null,
+                        autoBank: widget.editing?.autoBank,
+                        autoRaw: widget.editing?.autoRaw,
+                        autoReviewed: true,
+                      );
+                      await widget.state.saveMovement(mv);
+                      if (context.mounted) Navigator.pop(context);
+                    },
             ),
             if (widget.editing != null) ...[
               const SizedBox(height: 10),
               GVPillButton(
                 label: 'Eliminar movimiento',
                 variant: GVPillButtonVariant.danger,
-                onPressed: () async {
-                  await widget.state.deleteMovement(widget.editing!.id);
-                  if (context.mounted) Navigator.pop(context);
-                },
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        if (_busy || !_sameContext) return;
+                        setState(() => _busy = true);
+                        final original = widget.editing!;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final state = widget.state;
+                        final owner = _owner;
+                        final deletion = state.deleteMovement(original.id);
+                        Navigator.pop(context);
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: const Text('Movimiento eliminado'),
+                            action: SnackBarAction(
+                              label: 'Deshacer',
+                              onPressed: () {
+                                if (owner == state.session?.user.id) state.saveMovement(original);
+                              },
+                            ),
+                          ),
+                        );
+                        await deletion;
+                      },
               ),
             ],
           ],
@@ -434,7 +519,7 @@ class _MovementSheetState extends State<MovementSheet> {
       ),
     );
     ctrl.dispose();
-    if (created != null && created.isNotEmpty) {
+    if (mounted && _sameContext && created != null && created.isNotEmpty) {
       final exists = sp.creditCards.any((e) => normText(e) == normText(created));
       if (!exists) {
         sp.creditCards.add(created);
@@ -461,7 +546,7 @@ class _MovementSheetState extends State<MovementSheet> {
       pressedScale: 0.95,
       haptic: true,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : GVMotion.fast,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? c.acc.withValues(alpha: 0.14) : c.card2,
@@ -475,12 +560,14 @@ class _MovementSheetState extends State<MovementSheet> {
               Icon(icon, size: 14, color: selected ? c.txt : c.mut),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: GVTxt.sm(
-                c,
-                weight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? c.txt : c.mut,
+            Flexible(
+              child: Text(
+                label,
+                style: GVTxt.sm(
+                  c,
+                  weight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? c.txt : c.mut,
+                ),
               ),
             ),
           ],

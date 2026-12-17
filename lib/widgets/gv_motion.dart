@@ -60,6 +60,18 @@ class _GVSpringTapState extends State<GVSpringTap> with SingleTickerProviderStat
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(GVSpringTap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) _scaleCtrl.value = 1;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _scaleCtrl.value = 1;
+  }
+
   void _pressDown(bool reduceMotion) {
     if (reduceMotion) return;
     _scaleCtrl.animateTo(
@@ -81,7 +93,8 @@ class _GVSpringTapState extends State<GVSpringTap> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final active = widget.enabled && (widget.onTap != null || widget.enabled);
+    if (!widget.enabled) return widget.child;
+    final active = !reduceMotion;
     final scaled = AnimatedBuilder(
       animation: _scaleCtrl,
       builder: (context, child) => Transform.scale(scale: _scaleCtrl.value, child: child),
@@ -90,8 +103,8 @@ class _GVSpringTapState extends State<GVSpringTap> with SingleTickerProviderStat
 
     return Listener(
       onPointerDown: active ? (_) => _pressDown(reduceMotion) : null,
-      onPointerUp: (_) => _releaseSpring(reduceMotion),
-      onPointerCancel: (_) => _releaseSpring(reduceMotion),
+      onPointerUp: active ? (_) => _releaseSpring(reduceMotion) : null,
+      onPointerCancel: active ? (_) => _releaseSpring(reduceMotion) : null,
       child: widget.onTap != null
           ? GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -232,11 +245,11 @@ class GVFadeSlideIn extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (reduceMotion) return child;
 
-    final delayMs = (index * 48).clamp(0, 240);
+    final delayMs = (index * 36).clamp(0, 108);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: Duration(milliseconds: 340 + delayMs),
-      curve: GVMotion.emphatic,
+      duration: Duration(milliseconds: 280 + delayMs),
+      curve: Interval(delayMs / (280 + delayMs), 1, curve: GVMotion.standard),
       builder: (context, t, childWidget) {
         final scale = 0.975 + (0.025 * t);
         return Opacity(
@@ -247,7 +260,7 @@ class GVFadeSlideIn extends StatelessWidget {
           ),
         );
       },
-      child: child,
+      child: RepaintBoundary(child: child),
     );
   }
 }

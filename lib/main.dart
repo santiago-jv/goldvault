@@ -11,7 +11,7 @@ import 'widgets/gv_motion.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final appState = GoldVaultState();
-  runApp(GoldVaultApp(state: appState, minSplashDuration: const Duration(milliseconds: 1150)));
+  runApp(GoldVaultApp(state: appState));
   appState.bootstrap();
 }
 
@@ -94,7 +94,7 @@ class _GoldVaultAppState extends State<GoldVaultApp> {
     if (!state.initialized || _splashHoldActive) {
       return const _StartupSplashScreen(key: ValueKey('splash-init'));
     }
-    if (!state.isOnline) {
+    if (!state.isOnline && (state.session == null || state.spaces.isEmpty)) {
       return OfflineGuardScreen(key: const ValueKey('offline'), state: state);
     }
     if (state.session == null) {

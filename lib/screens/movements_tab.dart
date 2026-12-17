@@ -6,16 +6,39 @@ import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
 import '../widgets/gv_motion.dart';
 
-class MovementsTab extends StatelessWidget {
+class MovementsTab extends StatefulWidget {
   final GoldVaultState state;
   final void Function({MovementModel? editing, MovementModel? prefilled}) onOpenSheet;
 
   const MovementsTab({super.key, required this.state, required this.onOpenSheet});
 
   @override
+  State<MovementsTab> createState() => _MovementsTabState();
+}
+
+class _MovementsTabState extends State<MovementsTab> {
+  GoldVaultState get state => widget.state;
+  late final _search = TextEditingController(text: state.movQuery);
+  List<MovementModel>? _source;
+  List<MovementModel> _sorted = [];
+  final _searchIndex = <String, String>{};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
-    var list = state.monthMovements.toList()..sort((a, b) => b.date.compareTo(a.date));
+    final source = state.monthMovements;
+    if (!identical(source, _source)) {
+      _source = source;
+      _sorted = source.toList()..sort((a, b) => b.date.compareTo(a.date));
+      _searchIndex.clear();
+    }
+    var list = _sorted;
     if (state.movFilter != 'all') {
       list = list.where((x) {
         if (state.movFilter == 'pending') {
@@ -30,14 +53,12 @@ class MovementsTab extends StatelessWidget {
     if (state.movQuery.trim().isNotEmpty) {
       final nq = normText(state.movQuery);
       list = list.where((x) {
-        final hay = normText('${x.desc} ${x.category ?? ''} ${x.account ?? ''} ${x.amount}');
+        final hay = _searchIndex.putIfAbsent(
+          x.id,
+          () => normText('${x.desc} ${x.category ?? ''} ${x.account ?? ''} ${x.amount}'),
+        );
         return hay.contains(nq);
       }).toList();
-    }
-
-    final grouped = <String, List<MovementModel>>{};
-    for (final m in list) {
-      grouped.putIfAbsent(m.date, () => []).add(m);
     }
 
     const filters = [
@@ -49,8 +70,8 @@ class MovementsTab extends StatelessWidget {
       ('other', 'Pagos / Transf.'),
     ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -74,6 +95,17 @@ class MovementsTab extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         GVTextField(
+          controller: _search,
+          suffixIcon: state.movQuery.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Limpiar búsqueda',
+                  onPressed: () {
+                    _search.clear();
+                    state.setMovQuery('');
+                  },
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
           hintText: 'Buscar descripción, categoría, cuenta…',
           prefixIcon: Icons.search_rounded,
           onChanged: state.setMovQuery,
@@ -89,7 +121,7 @@ class MovementsTab extends StatelessWidget {
               pressedScale: 0.95,
               haptic: true,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : GVMotion.fast,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                 decoration: BoxDecoration(
                   color: on ? c.acc : c.card,
@@ -109,7 +141,7 @@ class MovementsTab extends StatelessWidget {
           }).toList(),
         ),
         const SizedBox(height: 16),
-        if (grouped.isEmpty)
+        if (list.isEmpty)
           GVCard(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
             child: Column(
@@ -125,52 +157,59 @@ class MovementsTab extends StatelessWidget {
                 ),
               ],
             ),
-          )
-        else
-          ...grouped.entries.toList().asMap().entries.map((groupItem) {
-            final groupIdx = groupItem.key;
-            final entry = groupItem.value;
-            final dt = DateTime.tryParse(entry.key) ?? DateTime.now();
-            final dayTitle = '${dt.day} DE ${kMonthsEs[dt.month - 1].toUpperCase()}';
-            final items = entry.value;
-            return GVFadeSlideIn(
-              index: groupIdx,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6, bottom: 8),
-                      child: Text(
-                        dayTitle,
-                        style: GVTxt.xs2(
-                          c,
-                          color: c.tertiary,
-                          weight: FontWeight.w700,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                    ),
-                    GVCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      child: Column(
-                        children: items.asMap().entries.map((rowEntry) {
-                          return GVMovementRow(
-                            state: state,
-                            movement: rowEntry.value,
-                            onTap: () => onOpenSheet(editing: rowEntry.value),
-                            showDivider: rowEntry.key < items.length - 1,
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
+          ),
+      ],
+    );
+    return ListView.builder(
+      key: PageStorageKey('movements-${state.curSpace.id}-${state.ym}'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+      itemCount: list.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) return header;
+        final i = index - 1;
+        final movement = list[i];
+        final first = i == 0 || list[i - 1].date != movement.date;
+        final last = i == list.length - 1 || list[i + 1].date != movement.date;
+        const corner = Radius.circular(GVRadius.bento);
+        return Column(
+          key: ValueKey(movement.id),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (first)
+              Padding(
+                padding: const EdgeInsets.only(left: 6, bottom: 8),
+                child: Text(
+                  shortDateEs(movement.date).toUpperCase(),
+                  style: GVTxt.xs2(
+                    c,
+                    color: c.tertiary,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
                 ),
               ),
-            );
-          }),
-      ],
+            Material(
+              color: c.card,
+              borderRadius: BorderRadius.vertical(
+                top: first ? corner : Radius.zero,
+                bottom: last ? corner : Radius.zero,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(14, first ? 6 : 0, 14, last ? 6 : 0),
+                child: GVMovementRow(
+                  state: state,
+                  movement: movement,
+                  onTap: () => widget.onOpenSheet(editing: movement),
+                  showDivider: !last,
+                ),
+              ),
+            ),
+            if (last) const SizedBox(height: 16),
+          ],
+        );
+      },
     );
   }
 }

@@ -6,7 +6,9 @@ import 'package:goldvault/models/models.dart';
 import 'package:goldvault/screens/home_and_shells.dart';
 import 'package:goldvault/state/app_state.dart';
 import 'package:goldvault/theme/gold_theme.dart';
+import 'package:goldvault/widgets/charts.dart';
 import 'package:goldvault/widgets/gv_components.dart';
+import 'package:goldvault/widgets/gv_motion.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 void main() {
@@ -120,5 +122,190 @@ void main() {
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
     expect(find.text('CATEGORÍA'), findsOneWidget);
+  });
+
+  test('Cycle boundaries, debt installments and trends include only the right amounts', () {
+    expect(cycleMonth(DateTime(2027, 1, 9), 10), '2026-12');
+    expect(cycleMonth(DateTime(2027, 1, 10), 10), '2027-01');
+    expect(cycleRangeForYm('2028-02', 10), ('2028-02-10', '2028-03-09'));
+    final state = GoldVaultState()
+      ..ym = '2026-12'
+      ..fxRate = 4000;
+    addTearDown(state.dispose);
+    final space = SpaceModel.fromTemplate('complete', first: true)..cycleStartDay = 10;
+    state.spaces[space.id] = space;
+    state.loans = [
+      LoanItem(
+        id: 'loan',
+        spaceId: space.id,
+        name: 'Study',
+        principal: 100,
+        balance: 100,
+        currency: 'USD',
+        cuota: 25,
+        nextDueDate: '2027-01-09',
+        paidCount: 0,
+      ),
+    ];
+    for (final (date, type, status) in [
+      ('2026-12-09', 'expense', 'paid'),
+      ('2026-12-10', 'income', 'paid'),
+      ('2027-01-09', 'expense', 'paid'),
+      ('2027-01-09', 'expense', 'planned'),
+      ('2027-01-09', 'expense', 'pending'),
+      ('2027-01-09', 'transfer', 'paid'),
+      ('2027-01-09', 'card_payment', 'paid'),
+      ('2027-01-10', 'expense', 'paid'),
+    ]) {
+      state.movements.add(
+        MovementModel(
+          id: genId('m'),
+          space: space.id,
+          date: date,
+          type: type,
+          status: status,
+          desc: 'Test',
+          amount: 100,
+        ),
+      );
+    }
+    final data = buildCycleTrend(state.movements, state.ym, 10);
+    expect(data.last.inc, 100);
+    expect(data.last.exp, 100);
+    expect(data[4].exp, 100);
+    expect(state.monthProjectedFreeCash, -100300);
+  });
+
+  test('Money entry recognizes grouped COP and decimal USD without changing signs', () {
+    expect(parseLedgerAmount('25.000', 'COP'), 25000);
+    expect(parseLedgerAmount('2.345.678', 'COP'), 2345678);
+    expect(parseLedgerAmount('12,50', 'USD'), 12.5);
+    expect(parseLedgerAmount('1,234.50', 'USD'), 1234.5);
+    expect(parseLedgerAmount('12.50', 'COP'), isNull);
+    expect(parseLedgerAmount('-45', 'COP'), isNull);
+    expect(parseLedgerAmount('12..20', 'USD'), isNull);
+  });
+
+  for (final width in [360.0, 390.0, 1280.0]) {
+    testWidgets('Large amounts and a long space name fit at $width pixels', (tester) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final state = GoldVaultState();
+      addTearDown(state.dispose);
+      final space = SpaceModel.fromTemplate(
+        'complete',
+        first: true,
+        customName: 'A very long personal space name spanning the whole screen',
+      )..cycleStartDay = 10;
+      state.spaces[space.id] = space;
+      state.movements = List.generate(
+        200,
+        (i) => MovementModel(
+          id: 'm$i',
+          space: space.id,
+          date: todayIso(),
+          type: i == 0 ? 'income' : 'expense',
+          status: i == 1 ? 'pending' : 'paid',
+          desc: 'Lunch $i',
+          amount: 99999999999,
+          category: 'Dining',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: width == 390 ? GoldTheme.dark : GoldTheme.light,
+          home: GoldVaultShell(state: state),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(formatMoney(state.monthProjectedFreeCash)), findsOneWidget);
+      await tester.tap(find.byTooltip('Ver cálculo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cómo se calcula'), findsOneWidget);
+      expect(find.text('Pagos de deuda'), findsOneWidget);
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      if (width >= 920) {
+        expect(find.byType(GVGlassDock), findsNothing);
+        expect(find.text('Nuevo movimiento'), findsOneWidget);
+      }
+      await tester.tap(find.text(width >= 920 ? 'Movimientos' : 'Movs'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GVMovementRow).evaluate().length, lessThan(30));
+      await tester.enterText(find.byType(TextField), 'Lunch 199');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(GVMovementRow), matching: find.text('Lunch 199')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Limpiar búsqueda'));
+      await tester.pumpAndSettle();
+      expect(state.movQuery, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Disabled spring controls ignore taps and reduced motion shows final values', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: GVSpringTap(
+              enabled: false,
+              onTap: () => taps++,
+              child: const GVAnimatedMoney(amount: 5200, style: TextStyle()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(formatMoney(5200)));
+    expect(taps, 0);
+  });
+
+  testWidgets('Editing USD preserves its historical conversion on a description-only change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = GoldVaultState()..fxRate = 4900;
+    addTearDown(state.dispose);
+    final sp = SpaceModel.fromTemplate('complete', first: true);
+    state.spaces[sp.id] = sp;
+    final original = MovementModel(
+      id: 'usd',
+      space: sp.id,
+      date: todayIso(),
+      type: 'expense',
+      desc: 'Dinner',
+      amount: 50000,
+      fx: const FxInfo(ccy: 'USD', amount: 12.5, rate: 4000),
+    );
+    state.movements.add(original);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MovementSheet(state: state, editing: original),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('12.50'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Dinner at home');
+    await tester.ensureVisible(find.text('Guardar movimiento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar movimiento'));
+    await tester.pumpAndSettle();
+    expect(state.movements.single.desc, 'Dinner at home');
+    expect(state.movements.single.amount, 50000);
+    expect(state.movements.single.fx!.rate, 4000);
   });
 }

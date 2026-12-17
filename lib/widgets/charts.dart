@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -15,13 +16,51 @@ class TrendMonthData {
   const TrendMonthData({required this.ym, required this.inc, required this.exp});
 }
 
+/// Assign each paid movement to exactly one cycle in a single pass.
+List<TrendMonthData> buildCycleTrend(List<MovementModel> movements, String ym, int day) {
+  final end = DateTime.parse('$ym-01');
+  final keys = List.generate(
+    6,
+    (i) => DateTime.utc(end.year, end.month - 5 + i).toIso8601String().substring(0, 7),
+  );
+  final income = List.filled(6, 0);
+  final expense = List.filled(6, 0);
+  final first = cycleRangeForYm(keys.first, day).$1;
+  final last = cycleRangeForYm(keys.last, day).$2;
+  for (final m in movements) {
+    if (m.status != 'paid' ||
+        (m.type != 'income' && m.type != 'expense') ||
+        m.date.compareTo(first) < 0 ||
+        m.date.compareTo(last) > 0) {
+      continue;
+    }
+    final date = DateTime.tryParse(m.date);
+    if (date == null) continue;
+    final index =
+        5 +
+        (date.year - end.year) * 12 +
+        date.month -
+        end.month -
+        (date.day < day.clamp(1, 28) ? 1 : 0);
+    if (index < 0 || index > 5) continue;
+    (m.type == 'income' ? income : expense)[index] += m.amount;
+  }
+  return List.generate(6, (i) => TrendMonthData(ym: keys[i], inc: income[i], exp: expense[i]));
+}
+
 /// Interactive 6-month trend bar chart with vertical gradient columns,
 /// tap-to-inspect monthly readout, and RepaintBoundary isolation.
 class TrendChartWidget extends StatefulWidget {
   final List<MovementModel> spaceMovements;
   final String currentYm;
+  final int cycleStartDay;
 
-  const TrendChartWidget({super.key, required this.spaceMovements, required this.currentYm});
+  const TrendChartWidget({
+    super.key,
+    required this.spaceMovements,
+    required this.currentYm,
+    this.cycleStartDay = 1,
+  });
 
   @override
   State<TrendChartWidget> createState() => _TrendChartWidgetState();
@@ -30,31 +69,20 @@ class TrendChartWidget extends StatefulWidget {
 class _TrendChartWidgetState extends State<TrendChartWidget> {
   int? _selectedIdx;
 
-  List<TrendMonthData> _computeData() {
-    final parts = widget.currentYm.split('-');
-    final y = int.tryParse(parts[0]) ?? DateTime.now().year;
-    final m = int.tryParse(parts.length > 1 ? parts[1] : '1') ?? 1;
-    final list = <TrendMonthData>[];
+  late List<TrendMonthData> _data = _computeData();
 
-    for (var i = 5; i >= 0; i--) {
-      var mm = m - i;
-      var yy = y;
-      while (mm < 1) {
-        mm += 12;
-        yy--;
-      }
-      final key = '$yy-${mm.toString().padLeft(2, '0')}';
-      final rows = widget.spaceMovements.where(
-        (x) => x.date.startsWith(key) && x.status != 'cancelled',
-      );
-      final inc = rows
-          .where((r) => r.type == 'income' && r.status == 'paid')
-          .fold(0, (a, x) => a + x.amount);
-      final exp = rows.where((r) => r.type == 'expense').fold(0, (a, x) => a + x.amount);
-      list.add(TrendMonthData(ym: key, inc: inc, exp: exp));
+  @override
+  void didUpdateWidget(TrendChartWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentYm != widget.currentYm ||
+        oldWidget.cycleStartDay != widget.cycleStartDay ||
+        oldWidget.spaceMovements != widget.spaceMovements) {
+      _data = _computeData();
     }
-    return list;
   }
+
+  List<TrendMonthData> _computeData() =>
+      buildCycleTrend(widget.spaceMovements, widget.currentYm, widget.cycleStartDay);
 
   void _handleTap(TapUpDetails details, double width, int count) {
     const pad = 12.0;
@@ -71,7 +99,7 @@ class _TrendChartWidgetState extends State<TrendChartWidget> {
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final data = _computeData();
+    final data = _data;
     final hasData = data.any((d) => d.inc > 0 || d.exp > 0);
 
     if (!hasData) {
@@ -332,6 +360,12 @@ class DonutChartWidget extends StatefulWidget {
 
 class _DonutChartWidgetState extends State<DonutChartWidget> {
   int? _selectedIndex;
+
+  @override
+  void didUpdateWidget(DonutChartWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!mapEquals(oldWidget.byCat, widget.byCat)) _selectedIndex = null;
+  }
 
   void _toggleIndex(int index) {
     HapticFeedback.selectionClick();
@@ -603,6 +637,12 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.total != total ||
+      oldDelegate.segs.length != segs.length ||
+      segs.asMap().entries.any(
+        (e) =>
+            oldDelegate.segs[e.key].key != e.value.key ||
+            oldDelegate.segs[e.key].value != e.value.value,
+      ) ||
       oldDelegate.colors != colors ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.selectT != selectT;

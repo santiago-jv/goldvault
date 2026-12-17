@@ -31,6 +31,28 @@ String todayIso() {
 
 String currentYm() => todayIso().substring(0, 7);
 
+/// Returns the month in which the cycle containing [date] started.
+String cycleMonth(DateTime date, int startDay) {
+  final first = DateTime.utc(date.year, date.month - (date.day < startDay.clamp(1, 28) ? 1 : 0));
+  return first.toIso8601String().substring(0, 7);
+}
+
+/// COP uses whole pesos. Accept grouped amounts and both decimal separators for USD.
+double? parseLedgerAmount(String text, String currency) {
+  final input = text.trim();
+  final usd = currency == 'USD';
+  if (RegExp(r'^\d{1,3}(\.\d{3})+(,\d{1,2})?$').hasMatch(input)) {
+    if (!usd && input.contains(',')) return null;
+    return double.tryParse(input.replaceAll('.', '').replaceAll(',', '.'));
+  }
+  if (RegExp(r'^\d{1,3}(,\d{3})+(\.\d{1,2})?$').hasMatch(input)) {
+    if (!usd && input.contains('.')) return null;
+    return double.tryParse(input.replaceAll(',', ''));
+  }
+  if (!(usd ? RegExp(r'^\d+([.,]\d{1,2})?$') : RegExp(r'^\d+$')).hasMatch(input)) return null;
+  return double.tryParse(input.replaceAll(',', '.'));
+}
+
 final NumberFormat _copFormatter = NumberFormat.decimalPattern('es_CO');
 final NumberFormat _usdFormatter = NumberFormat('#,##0.00', 'en_US');
 
@@ -69,8 +91,7 @@ String formatCurrency(num val, String currency) {
     return (fmtDate(start), fmtDate(end));
   }
   final start = DateTime(year, month, day);
-  final nextStart = DateTime(year, month + 1, day);
-  final end = nextStart.subtract(const Duration(days: 1));
+  final end = DateTime(year, month + 1, day - 1);
   return (fmtDate(start), fmtDate(end));
 }
 
@@ -117,14 +138,15 @@ String monthFullLabel(String ym) {
   return '${mon[0].toUpperCase()}${mon.substring(1)} $y';
 }
 
+final _diacritics = RegExp('[áéíóúàèìòùäëïöüâêîôûñ]');
+
 String normText(String input) {
   const withDia = 'áéíóúàèìòùäëïöüâêîôûñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÂÊÎÔÛÑ';
   const withoutDia = 'aeiouaeiouaeiouaeiounAEIOUAEIOUAEIOUAEIOUN';
-  var out = input;
-  for (var i = 0; i < withDia.length; i++) {
-    out = out.replaceAll(withDia[i], withoutDia[i]);
-  }
-  return out.toLowerCase().trim();
+  return input.trim().toLowerCase().replaceAllMapped(
+    _diacritics,
+    (match) => withoutDia[withDia.indexOf(match[0]!)],
+  );
 }
 
 class CategoryItem {
@@ -671,6 +693,8 @@ class MovementModel {
   String? externalRef;
   Map<String, dynamic>? installments;
   FxInfo? fx;
+  // A COP transaction against a USD account must reverse at the original rate.
+  double? accountRate;
   String? autoBank;
   String? autoRaw;
   bool autoReviewed;
@@ -698,6 +722,7 @@ class MovementModel {
     this.externalRef,
     this.installments,
     this.fx,
+    this.accountRate,
     this.autoBank,
     this.autoRaw,
     this.autoReviewed = true,
@@ -734,6 +759,7 @@ class MovementModel {
           ? Map<String, dynamic>.from(r['installments'] as Map)
           : null,
       fx: fxInfo,
+      accountRate: double.tryParse(r['fx_rate']?.toString() ?? ''),
       autoBank: (r['auto_bank'] ?? r['autoBank'])?.toString(),
       autoRaw: (r['auto_raw'] ?? r['autoRaw'])?.toString(),
       autoReviewed: (r['auto_reviewed'] ?? r['autoReviewed']) != false,
@@ -755,9 +781,10 @@ class MovementModel {
     'goal_id': goalId,
     'source': source,
     if (externalRef != null) 'external_ref': externalRef,
+    if (installments != null) 'installments': installments,
     'orig_currency': fx?.ccy,
     'orig_amount': fx?.amount,
-    'fx_rate': fx?.rate,
+    'fx_rate': fx?.rate ?? accountRate,
     'auto_bank': autoBank,
     'auto_raw': autoRaw,
     'auto_reviewed': autoReviewed,

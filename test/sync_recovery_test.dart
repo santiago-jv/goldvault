@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,14 +10,16 @@ import 'package:goldvault/screens/home_and_shells.dart';
 import 'package:goldvault/state/app_state.dart';
 import 'package:goldvault/theme/gold_theme.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-Session _fakeSession() => Session(
+Session _fakeSession([String id = 'user-123']) => Session(
   accessToken: 'fake-access-token',
   tokenType: 'bearer',
-  user: const User(
-    id: 'user-123',
+  user: User(
+    id: id,
     appMetadata: {},
     userMetadata: {'full_name': 'Santiago Test'},
     aud: 'authenticated',
@@ -24,6 +29,10 @@ Session _fakeSession() => Session(
 );
 
 class FakeCloudAdapter implements GoldVaultCloudAdapter {
+  Completer<void>? writeGate;
+  Completer<void>? fetchGate;
+  final writeStarted = Completer<void>();
+  final fetchStarted = Completer<void>();
   bool failFetch = false;
   bool failWrites = false;
   final Map<String, Map<String, dynamic>> remoteSpaces = {};
@@ -43,12 +52,15 @@ class FakeCloudAdapter implements GoldVaultCloudAdapter {
     if (failFetch) {
       throw Exception('SocketException: Failed host lookup');
     }
-    return CloudSnapshot(
+    final snapshot = CloudSnapshot(
       spaces: remoteSpaces.values.map((e) => Map<String, dynamic>.from(e)).toList(),
       goals: remoteGoals.values.map((e) => Map<String, dynamic>.from(e)).toList(),
       movements: remoteMovements.values.map((e) => Map<String, dynamic>.from(e)).toList(),
       profile: remoteProfile != null ? Map<String, dynamic>.from(remoteProfile!) : null,
     );
+    if (!fetchStarted.isCompleted) fetchStarted.complete();
+    await fetchGate?.future;
+    return snapshot;
   }
 
   @override
@@ -83,6 +95,8 @@ class FakeCloudAdapter implements GoldVaultCloudAdapter {
   Future<void> upsertMovement(Map<String, dynamic> row) async {
     callLog.add('upsertMovement:${row['id']}');
     if (failWrites) throw Exception('Connection timeout');
+    if (!writeStarted.isCompleted) writeStarted.complete();
+    await writeGate?.future;
     remoteMovements[row['id'].toString()] = Map<String, dynamic>.from(row);
   }
 
@@ -101,6 +115,131 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  MovementModel expense(int amount) => MovementModel(
+    id: 'm1',
+    space: 'space_main',
+    date: todayIso(),
+    type: 'expense',
+    desc: 'Lunch',
+    amount: amount,
+  );
+  test('Local balance changes only once and reverses at the recorded rate offline', () async {
+    final state = GoldVaultState(cloud: FakeCloudAdapter())
+      ..session = _fakeSession()
+      ..isOnline = false
+      ..fxRate = 4000;
+    addTearDown(state.dispose);
+    state.accounts = [
+      const AccountItem(
+        id: 'usd',
+        spaceId: 'space_main',
+        name: 'Morse',
+        type: 'wallet',
+        currency: 'USD',
+        balance: 100,
+      ),
+    ];
+    await state.saveMovement(
+      expense(40000)
+        ..account = 'Morse'
+        ..status = 'planned',
+    );
+    expect(state.accounts.single.balance, 100);
+    await state.saveMovement(expense(40000)..account = 'Morse');
+    expect(state.accounts.single.balance, 90);
+    expect(state.pendingSyncOps.single.payload['fx_rate'], 4000);
+    state.fxRate = 5000;
+    await state.saveMovement(expense(80000)..account = 'Morse');
+    expect(state.accounts.single.balance, 80);
+    await state.deleteMovement('m1');
+    expect(state.accounts.single.balance, 100);
+    await state.undoDeleteMovement();
+    expect(state.accounts.single.balance, 80);
+  });
+
+  test('A newer edit survives acknowledgement of an older in-flight operation', () async {
+    final cloud = FakeCloudAdapter()..writeGate = Completer<void>();
+    final state = GoldVaultState(cloud: cloud)..session = _fakeSession();
+    addTearDown(state.dispose);
+    final first = state.saveMovement(expense(10));
+    await cloud.writeStarted.future;
+    final second = state.saveMovement(expense(20));
+    cloud.writeGate!.complete();
+    await Future.wait([first, second]);
+    expect(cloud.remoteMovements['m1']!['amount'], 20);
+    expect(state.pendingSyncCount, 0);
+  });
+
+  test('A stale bootstrap cannot replace a newer local edit', () async {
+    final cloud = FakeCloudAdapter()..fetchGate = Completer<void>();
+    final state = GoldVaultState(cloud: cloud)..session = _fakeSession();
+    addTearDown(state.dispose);
+    final sync = state.syncAll();
+    await cloud.fetchStarted.future;
+    await state.saveMovement(expense(25));
+    cloud.fetchGate!.complete();
+    expect(await sync, isTrue);
+    expect(state.movements.single.amount, 25);
+  });
+
+  test('A late response after logout cannot restore financial or profile data', () async {
+    final cloud = FakeCloudAdapter()..fetchGate = Completer<void>();
+    cloud.remoteMovements['m1'] = expense(10).toRow();
+    final state = GoldVaultState(cloud: cloud)..session = _fakeSession();
+    addTearDown(state.dispose);
+    final sync = state.syncAll();
+    await cloud.fetchStarted.future;
+    await state.logout();
+    cloud.fetchGate!.complete();
+    expect(await sync, isFalse);
+    expect(state.movements, isEmpty);
+    expect(state.displayName, isNull);
+    expect(state.webhookToken, isEmpty);
+  });
+
+  test('Offline cache and deletes belong only to the user who queued them', () async {
+    final cloud = FakeCloudAdapter();
+    final state = GoldVaultState(cloud: cloud)
+      ..session = _fakeSession()
+      ..isOnline = false;
+    addTearDown(state.dispose);
+    await state.saveMovement(expense(123));
+    await state.deleteMovement('m1');
+    state.session = _fakeSession('another');
+    expect(state.pendingSyncCount, 0);
+    expect(state.movements, isEmpty);
+    state.session = _fakeSession();
+    expect(state.pendingSyncOps.single.kind, 'delete_movement');
+    state.isOnline = true;
+    await state.syncAll();
+    expect(cloud.callLog.first, 'deleteMovement:m1');
+  });
+
+  test('PUT strips all read-only fields without mutating local rows', () async {
+    final bodies = <Map<String, dynamic>>[];
+    final api = ApiCloudAdapter(
+      baseUrl: 'https://example.test',
+      tokenProvider: () => 'test',
+      client: MockClient((request) async {
+        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+    final row = {
+      'id': 'test',
+      'user_id': 'user',
+      'updated_at': 'now',
+      'created_at': 'then',
+      'deleted_at': null,
+      'name': 'Sample',
+    };
+    await api.upsertGoal(row);
+    await api.upsertSpace(row);
+    await api.upsertMovement(row);
+    expect(bodies, everyElement(equals({'name': 'Sample'})));
+    expect(row.length, 6);
   });
 
   testWidgets('Initial sync failure shows SyncErrorScreen (not Onboarding) and recovers on retry', (
