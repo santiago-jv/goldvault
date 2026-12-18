@@ -1879,13 +1879,14 @@ class GoldVaultState extends ChangeNotifier {
     await loadApiKeys();
   }
 
-  /// Updates credit card metadata (limit, cut_day, due_day, minimum_payment) via goldvault-api.
+  /// Updates credit card metadata (limit, cut_day, due_day, minimum_payment, annual_rate) via goldvault-api.
   Future<void> updateCreditCard({
     required String cardId,
     double? limit,
     int? cutDay,
     int? dueDay,
     double? minimumPayment,
+    double? annualRate,
   }) async {
     if (session == null) return;
     final body = <String, dynamic>{
@@ -1893,6 +1894,7 @@ class GoldVaultState extends ChangeNotifier {
       'cut_day': ?cutDay,
       'due_day': ?dueDay,
       'minimum_payment': ?minimumPayment,
+      'annual_rate': ?annualRate,
     };
     if (body.isEmpty) return;
     final id = Uri.encodeComponent(cardId);

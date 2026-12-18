@@ -31,17 +31,18 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   String _summaryTab = 'categories'; // 'categories' | 'trend' | 'accounts'
   final _summaryKey = GlobalKey();
+  final _debtKey = GlobalKey();
 
-  void _jumpToAccounts() {
+  void _jumpToAccounts({bool focusDebt = false}) {
     setState(() => _summaryTab = 'accounts');
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _summaryKey.currentContext;
+      final ctx = (focusDebt ? _debtKey.currentContext : null) ?? _summaryKey.currentContext;
       if (ctx != null) {
         Scrollable.ensureVisible(
           ctx,
           duration: const Duration(milliseconds: 360),
           curve: Curves.easeOutCubic,
-          alignment: 0.08,
+          alignment: 0.06,
         );
       }
     });
@@ -82,223 +83,233 @@ class _HomeTabState extends State<HomeTab> {
     return RefreshIndicator(
       color: c.acc,
       onRefresh: () => st.syncAll(),
-      child: ListView(
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
-        children: [
-          // 1. Minimal Top Bar: Space selector + Month stepper
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: InkWell(
-                  onTap: () => showSpacesSheet(context, st),
-                  borderRadius: BorderRadius.circular(GVRadius.pill),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: c.card,
-                      borderRadius: BorderRadius.circular(GVRadius.pill),
-                      border: Border.all(color: c.line),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.account_balance_wallet_outlined, size: 15, color: c.txt),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            st.curSpace.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Minimal Top Bar: Space selector + Month stepper
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: InkWell(
+                    onTap: () => showSpacesSheet(context, st),
+                    borderRadius: BorderRadius.circular(GVRadius.pill),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: c.card,
+                        borderRadius: BorderRadius.circular(GVRadius.pill),
+                        border: Border.all(color: c.line),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.account_balance_wallet_outlined, size: 15, color: c.txt),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              st.curSpace.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: c.mut),
-                      ],
+                          const SizedBox(width: 2),
+                          Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: c.mut),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              GVMonthStepper(ym: st.ym, onShift: st.shiftMonth),
+                GVMonthStepper(ym: st.ym, onShift: st.shiftMonth),
+              ],
+            ),
+            const SizedBox(height: 26),
+
+            // 2. Open, Calm Balance Hero (Revolut / Copilot / Apple Wallet style)
+            _buildCalmHero(context, c, st),
+            const SizedBox(height: 22),
+
+            // 2b. Real Ledger Snapshot (Liquid Balance vs Total Debt)
+            if (st.spaceAccounts.isNotEmpty ||
+                st.spaceCreditCards.isNotEmpty ||
+                st.spaceLoans.isNotEmpty) ...[
+              _buildLedgerSnapshot(c, st),
+              const SizedBox(height: 22),
             ],
-          ),
-          const SizedBox(height: 26),
 
-          // 2. Open, Calm Balance Hero (Revolut / Copilot / Apple Wallet style)
-          _buildCalmHero(context, c, st),
-          const SizedBox(height: 22),
-
-          // 2b. Real Ledger Snapshot (Liquid Balance vs Total Debt)
-          if (st.spaceAccounts.isNotEmpty ||
-              st.spaceCreditCards.isNotEmpty ||
-              st.spaceLoans.isNotEmpty) ...[
-            _buildLedgerSnapshot(c, st),
-            const SizedBox(height: 22),
-          ],
-
-          // 2c. Pending Income (only when non-empty)
-          if (pendingIncome.isNotEmpty) ...[
-            _sectionLabel(
-              c,
-              'Ingresos por recibir',
-              trailing: GVPillBadge(label: formatMoney(st.pendingIncomeTotal), color: c.green),
-            ),
-            const SizedBox(height: 8),
-            GVCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Column(
-                children: pendingIncome.asMap().entries.map((entry) {
-                  return GVMovementRow(
-                    state: st,
-                    movement: entry.value,
-                    onTap: () => widget.onOpenSheet(editing: entry.value),
-                    showDivider: entry.key < pendingIncome.length - 1,
-                  );
-                }).toList(),
+            // 2c. Pending Income (only when non-empty)
+            if (pendingIncome.isNotEmpty) ...[
+              _sectionLabel(
+                c,
+                'Ingresos por recibir',
+                trailing: GVPillBadge(label: formatMoney(st.pendingIncomeTotal), color: c.green),
               ),
-            ),
-            const SizedBox(height: 22),
-          ],
-
-          // 3. Pending payments & scheduled loan installments (only when non-empty)
-          if (pend.isNotEmpty || st.scheduledLoanPayments.isNotEmpty) ...[
-            _sectionLabel(
-              c,
-              'Pendiente por pagar',
-              trailing: GVPillBadge(
-                label: formatMoney(st.pendingExpenseTotal + st.scheduledLoanPaymentsTotal),
-                color: c.amber,
-              ),
-            ),
-            const SizedBox(height: 8),
-            GVCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Column(
-                children: [
-                  ...st.scheduledLoanPayments.asMap().entries.map((entry) {
-                    final item = entry.value;
-                    final showDiv =
-                        entry.key < st.scheduledLoanPayments.length - 1 || pend.isNotEmpty;
-                    return _buildScheduledLoanRow(c, item.loan, item.dueDate, item.amount, showDiv);
-                  }),
-                  ...pend.take(4).toList().asMap().entries.map((entry) {
+              const SizedBox(height: 8),
+              GVCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Column(
+                  children: pendingIncome.asMap().entries.map((entry) {
                     return GVMovementRow(
                       state: st,
                       movement: entry.value,
                       onTap: () => widget.onOpenSheet(editing: entry.value),
-                      showDivider: entry.key < pend.take(4).length - 1,
+                      showDivider: entry.key < pendingIncome.length - 1,
                     );
-                  }),
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 22),
+            ],
+
+            // 3. Pending payments & scheduled loan installments (only when non-empty)
+            if (pend.isNotEmpty || st.scheduledLoanPayments.isNotEmpty) ...[
+              _sectionLabel(
+                c,
+                'Pendiente por pagar',
+                trailing: GVPillBadge(
+                  label: formatMoney(st.pendingExpenseTotal + st.scheduledLoanPaymentsTotal),
+                  color: c.amber,
+                ),
+              ),
+              const SizedBox(height: 8),
+              GVCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Column(
+                  children: [
+                    ...st.scheduledLoanPayments.asMap().entries.map((entry) {
+                      final item = entry.value;
+                      final showDiv =
+                          entry.key < st.scheduledLoanPayments.length - 1 || pend.isNotEmpty;
+                      return _buildScheduledLoanRow(
+                        c,
+                        item.loan,
+                        item.dueDate,
+                        item.amount,
+                        showDiv,
+                      );
+                    }),
+                    ...pend.take(4).toList().asMap().entries.map((entry) {
+                      return GVMovementRow(
+                        state: st,
+                        movement: entry.value,
+                        onTap: () => widget.onOpenSheet(editing: entry.value),
+                        showDivider: entry.key < pend.take(4).length - 1,
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+            ],
+
+            // 5. Recent Activity (Revolut / Apple Wallet style)
+            if (recent.isNotEmpty) ...[
+              _sectionLabel(
+                c,
+                'Actividad reciente',
+                trailing: widget.onNavigateMovements != null
+                    ? InkWell(
+                        onTap: widget.onNavigateMovements,
+                        borderRadius: BorderRadius.circular(GVRadius.pill),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          child: Text(
+                            'Ver todos',
+                            style: GVTxt.xs(c, weight: FontWeight.w600, color: c.blue),
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 8),
+              GVCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Column(
+                  children: recent.asMap().entries.map((entry) {
+                    return GVMovementRow(
+                      state: st,
+                      movement: entry.value,
+                      onTap: () => widget.onOpenSheet(editing: entry.value),
+                      showDivider: entry.key < recent.length - 1,
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 22),
+            ],
+
+            // 6. Clean Monthly Overview (Categorías | Tendencia | Cuentas)
+            GVFadeSlideIn(
+              index: 2,
+              child: Column(
+                key: _summaryKey,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionLabel(c, 'Resumen'),
+                  const SizedBox(height: 8),
+                  GVCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GVSegmentedControl<String>(
+                          value: _summaryTab,
+                          items: const [
+                            ('categories', 'Categorías'),
+                            ('trend', 'Tendencia'),
+                            ('accounts', 'Cuentas'),
+                          ],
+                          onChanged: (next) => setState(() => _summaryTab = next),
+                        ),
+                        const SizedBox(height: 16),
+                        AnimatedSize(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : GVMotion.medium,
+                          curve: GVMotion.standard,
+                          alignment: Alignment.topCenter,
+                          child: AnimatedSwitcher(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 240),
+                            switchInCurve: GVMotion.standard,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.03),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
+                              ),
+                            ),
+                            child: KeyedSubtree(
+                              key: ValueKey<String>('$_summaryTab-${st.ym}'),
+                              child: _summaryTab == 'categories'
+                                  ? _buildCategoriesView(c, st, byCat, catEntries, maxCat)
+                                  : _summaryTab == 'trend'
+                                  ? TrendChartWidget(
+                                      spaceMovements: st.spaceMovements,
+                                      currentYm: st.ym,
+                                      cycleStartDay: st.curSpace.cycleStartDay,
+                                    )
+                                  : _buildAccountsView(c, st, byAcct),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 22),
           ],
-
-          // 5. Recent Activity (Revolut / Apple Wallet style)
-          if (recent.isNotEmpty) ...[
-            _sectionLabel(
-              c,
-              'Actividad reciente',
-              trailing: widget.onNavigateMovements != null
-                  ? InkWell(
-                      onTap: widget.onNavigateMovements,
-                      borderRadius: BorderRadius.circular(GVRadius.pill),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Text(
-                          'Ver todos',
-                          style: GVTxt.xs(c, weight: FontWeight.w600, color: c.blue),
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 8),
-            GVCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Column(
-                children: recent.asMap().entries.map((entry) {
-                  return GVMovementRow(
-                    state: st,
-                    movement: entry.value,
-                    onTap: () => widget.onOpenSheet(editing: entry.value),
-                    showDivider: entry.key < recent.length - 1,
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 22),
-          ],
-
-          // 6. Clean Monthly Overview (Categorías | Tendencia | Cuentas)
-          GVFadeSlideIn(
-            index: 2,
-            child: Column(
-              key: _summaryKey,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _sectionLabel(c, 'Resumen'),
-                const SizedBox(height: 8),
-                GVCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      GVSegmentedControl<String>(
-                        value: _summaryTab,
-                        items: const [
-                          ('categories', 'Categorías'),
-                          ('trend', 'Tendencia'),
-                          ('accounts', 'Cuentas'),
-                        ],
-                        onChanged: (next) => setState(() => _summaryTab = next),
-                      ),
-                      const SizedBox(height: 16),
-                      AnimatedSize(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : GVMotion.medium,
-                        curve: GVMotion.standard,
-                        alignment: Alignment.topCenter,
-                        child: AnimatedSwitcher(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 240),
-                          switchInCurve: GVMotion.standard,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, anim) => FadeTransition(
-                            opacity: anim,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: const Offset(0, 0.03),
-                                end: Offset.zero,
-                              ).animate(anim),
-                              child: child,
-                            ),
-                          ),
-                          child: KeyedSubtree(
-                            key: ValueKey<String>('$_summaryTab-${st.ym}'),
-                            child: _summaryTab == 'categories'
-                                ? _buildCategoriesView(c, st, byCat, catEntries, maxCat)
-                                : _summaryTab == 'trend'
-                                ? TrendChartWidget(
-                                    spaceMovements: st.spaceMovements,
-                                    currentYm: st.ym,
-                                    cycleStartDay: st.curSpace.cycleStartDay,
-                                  )
-                                : _buildAccountsView(c, st, byAcct),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -807,15 +818,21 @@ class _HomeTabState extends State<HomeTab> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            cap != null
-                                ? '${formatMoney(e.value)} / ${formatMoney(cap)}'
-                                : formatMoney(e.value),
-                            style: GVTxt.sm(
-                              c,
-                              weight: FontWeight.w600,
-                              color: c.txt,
-                              tabular: true,
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                cap != null
+                                    ? '${formatMoney(e.value)} / ${formatMoney(cap)}'
+                                    : formatMoney(e.value),
+                                style: GVTxt.sm(
+                                  c,
+                                  weight: FontWeight.w600,
+                                  color: c.txt,
+                                  tabular: true,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -977,7 +994,7 @@ class _HomeTabState extends State<HomeTab> {
               accent: debtAccent,
               valueColor: debtAccent,
               subtitle: debtSubtitle,
-              onTap: _jumpToAccounts,
+              onTap: () => _jumpToAccounts(focusDebt: true),
             ),
           ),
         ],
@@ -995,7 +1012,7 @@ class _HomeTabState extends State<HomeTab> {
     return Column(
       children: [
         InkWell(
-          onTap: _jumpToAccounts,
+          onTap: () => _jumpToAccounts(focusDebt: true),
           borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
@@ -1364,6 +1381,7 @@ class _HomeTabState extends State<HomeTab> {
         if (st.spaceCreditCards.isNotEmpty) ...[
           const SizedBox(height: 18),
           Row(
+            key: _debtKey,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
@@ -1381,12 +1399,18 @@ class _HomeTabState extends State<HomeTab> {
             final usedRatio = card.limit > 0
                 ? (card.currentBalance / card.limit).clamp(0.0, 1.0)
                 : 0.0;
+            final rateText = card.annualRate != null && card.annualRate! > 0
+                ? (card.annualRate! % 1 == 0
+                      ? card.annualRate!.round().toString()
+                      : card.annualRate!.toStringAsFixed(1))
+                : null;
             final metaParts = <String>[
               if (card.limit > 0) 'Cupo ${formatCurrency(card.limit, card.currency)}',
               if (card.cutDay != null) 'Corte día ${card.cutDay}',
               if (card.dueDay != null) 'Pago día ${card.dueDay}',
               if (card.minimumPayment > 0)
                 'Mín. ${formatCurrency(card.minimumPayment, card.currency)}',
+              if (rateText != null) 'Tasa $rateText% E.A.',
             ];
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1447,7 +1471,7 @@ class _HomeTabState extends State<HomeTab> {
                               ? metaParts.join(' · ')
                               : 'Configurar cupo, corte y pago mínimo',
                           style: GVTxt.xs2(c, color: metaParts.isNotEmpty ? c.mut : c.blue),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1469,6 +1493,7 @@ class _HomeTabState extends State<HomeTab> {
         if (st.spaceLoans.isNotEmpty) ...[
           const SizedBox(height: 18),
           Row(
+            key: st.spaceCreditCards.isEmpty ? _debtKey : null,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
@@ -1559,6 +1584,13 @@ class _HomeTabState extends State<HomeTab> {
     final minCtrl = TextEditingController(
       text: card.minimumPayment > 0 ? card.minimumPayment.round().toString() : '',
     );
+    final rateCtrl = TextEditingController(
+      text: card.annualRate != null && card.annualRate! > 0
+          ? (card.annualRate! % 1 == 0
+                ? card.annualRate!.round().toString()
+                : card.annualRate!.toString())
+          : '',
+    );
     var saving = false;
 
     showModalBottomSheet(
@@ -1628,6 +1660,12 @@ class _HomeTabState extends State<HomeTab> {
                   hintText: 'Pago mínimo del extracto (opcional)',
                   keyboardType: TextInputType.number,
                 ),
+                const SizedBox(height: 10),
+                GVTextField(
+                  controller: rateCtrl,
+                  hintText: 'Tasa E.A. % (opcional, ej: 27.5)',
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                ),
                 const SizedBox(height: 18),
                 GVPillButton(
                   label: saving ? 'Guardando…' : 'Guardar tarjeta',
@@ -1638,7 +1676,12 @@ class _HomeTabState extends State<HomeTab> {
                           final cut = int.tryParse(cutCtrl.text.trim());
                           final due = int.tryParse(dueCtrl.text.trim());
                           final minPay = double.tryParse(minCtrl.text.trim());
-                          if (lim == null && cut == null && due == null && minPay == null) {
+                          final rate = double.tryParse(rateCtrl.text.trim().replaceAll(',', '.'));
+                          if (lim == null &&
+                              cut == null &&
+                              due == null &&
+                              minPay == null &&
+                              rate == null) {
                             Navigator.pop(sheetCtx);
                             return;
                           }
@@ -1650,6 +1693,7 @@ class _HomeTabState extends State<HomeTab> {
                               cutDay: (cut != null && cut >= 1 && cut <= 31) ? cut : null,
                               dueDay: (due != null && due >= 1 && due <= 31) ? due : null,
                               minimumPayment: minPay,
+                              annualRate: (rate != null && rate >= 0 && rate <= 200) ? rate : null,
                             );
                             if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                           } catch (e) {
@@ -1672,6 +1716,7 @@ class _HomeTabState extends State<HomeTab> {
       cutCtrl.dispose();
       dueCtrl.dispose();
       minCtrl.dispose();
+      rateCtrl.dispose();
     });
   }
 }

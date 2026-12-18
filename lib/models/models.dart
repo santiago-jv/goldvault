@@ -323,6 +323,7 @@ class CreditCardItem {
   final int? cutDay;
   final int? dueDay;
   final double minimumPayment;
+  final double? annualRate;
   final String currency;
 
   const CreditCardItem({
@@ -335,6 +336,7 @@ class CreditCardItem {
     this.cutDay,
     this.dueDay,
     required this.minimumPayment,
+    this.annualRate,
     required this.currency,
   });
 
@@ -348,6 +350,9 @@ class CreditCardItem {
     cutDay: j['cut_day'] != null ? int.tryParse(j['cut_day'].toString()) : null,
     dueDay: j['due_day'] != null ? int.tryParse(j['due_day'].toString()) : null,
     minimumPayment: double.tryParse(j['minimum_payment']?.toString() ?? '0') ?? 0.0,
+    annualRate: (j['annual_rate'] ?? j['interest_rate'] ?? j['rate']) != null
+        ? double.tryParse((j['annual_rate'] ?? j['interest_rate'] ?? j['rate']).toString())
+        : null,
     currency: (j['currency'] ?? 'COP').toString().toUpperCase(),
   );
 
@@ -361,6 +366,7 @@ class CreditCardItem {
     'cut_day': cutDay,
     'due_day': dueDay,
     'minimum_payment': minimumPayment,
+    'annual_rate': annualRate,
     'currency': currency,
   };
 }
