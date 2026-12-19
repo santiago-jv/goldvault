@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
+import '../widgets/open_link.dart';
 import 'api_keys_sheet.dart';
 import 'space_modals.dart';
 
@@ -184,9 +184,10 @@ class SettingsTab extends StatelessWidget {
                       variant: GVPillButtonVariant.secondary,
                       compact: true,
                       leading: Icon(Icons.menu_book_outlined, size: 16, color: c.txt),
-                      onPressed: () => launchUrl(
-                        Uri.parse(GoldVaultState.apiDocsUrl),
-                        mode: LaunchMode.externalApplication,
+                      onPressed: () => openExternalLink(
+                        context,
+                        GoldVaultState.apiDocsUrl,
+                        label: 'enlace de documentación',
                       ),
                     ),
                   ),
@@ -307,9 +308,10 @@ class SettingsTab extends StatelessWidget {
             label: 'Descargar App Android (.APK)',
             compact: true,
             leading: Icon(Icons.android_rounded, color: c.ink, size: 17),
-            onPressed: () => launchUrl(
-              Uri.parse('https://github.com/santiago-jv/goldvault/releases/latest'),
-              mode: LaunchMode.externalApplication,
+            onPressed: () => openExternalLink(
+              context,
+              'https://github.com/santiago-jv/goldvault/releases/latest',
+              label: 'enlace de descarga',
             ),
           ),
           const SizedBox(height: 12),

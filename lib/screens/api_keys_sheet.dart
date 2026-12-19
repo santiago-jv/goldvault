@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
 import '../widgets/gv_motion.dart';
+import '../widgets/open_link.dart';
 
 Future<void> showApiKeysSheet(BuildContext context, GoldVaultState state) {
   state.loadApiKeys();
@@ -113,9 +113,10 @@ class _ApiKeysSheetState extends State<_ApiKeysSheet> {
                   children: [
                     Text('API Keys (API y MCP)', style: GVTxt.h2(c)),
                     InkWell(
-                      onTap: () => launchUrl(
-                        Uri.parse(GoldVaultState.apiDocsUrl),
-                        mode: LaunchMode.externalApplication,
+                      onTap: () => openExternalLink(
+                        context,
+                        GoldVaultState.apiDocsUrl,
+                        label: 'enlace de documentación',
                       ),
                       borderRadius: BorderRadius.circular(GVRadius.pill),
                       child: Padding(
