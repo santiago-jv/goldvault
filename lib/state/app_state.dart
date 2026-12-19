@@ -2003,6 +2003,45 @@ class GoldVaultState extends ChangeNotifier {
     await syncAll();
   }
 
+  /// Updates loan metadata (balance, cuota, term_months, annual_rate, payment_day, account, etc.) via goldvault-api.
+  Future<void> updateLoan({
+    required String loanId,
+    double? balance,
+    double? cuota,
+    int? termMonths,
+    double? annualRate,
+    int? paymentDay,
+    String? account,
+    String? firstDueDate,
+    String? notes,
+  }) async {
+    if (session == null) return;
+    final body = <String, dynamic>{
+      'balance': ?balance,
+      'cuota': ?cuota,
+      'term_months': ?termMonths,
+      'annual_rate': ?annualRate,
+      'payment_day': ?paymentDay,
+      'account': ?account,
+      'first_due_date': ?firstDueDate,
+      'notes': ?notes,
+    };
+    if (body.isEmpty) return;
+    final id = Uri.encodeComponent(loanId);
+    final res = await http
+        .patch(
+          Uri.parse('$apiBaseUrl/api/v1/loans/$id'),
+          headers: _apiAuthHeaders(),
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 400 || data['ok'] == false) {
+      throw Exception(data['error'] ?? 'Error (${res.statusCode})');
+    }
+    await syncAll();
+  }
+
   /// Updates credit card metadata (limit, cut_day, due_day, minimum_payment, annual_rate) via goldvault-api.
   Future<void> updateCreditCard({
     required String cardId,

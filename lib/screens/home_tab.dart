@@ -1438,15 +1438,30 @@ class _HomeTabState extends State<HomeTab> {
           const SizedBox(height: 18),
           Row(
             key: _debtKey,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'TARJETAS DE CRÉDITO',
-                style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+              Expanded(
+                child: Text(
+                  'TARJETAS DE CRÉDITO',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GVTxt.xs2(
+                    c,
+                    color: c.tertiary,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
               ),
-              Text(
-                formatMoney(st.totalCardsDebtCop),
-                style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    formatMoney(st.totalCardsDebtCop),
+                    style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+                  ),
+                ),
               ),
             ],
           ),
@@ -1501,21 +1516,30 @@ class _HomeTabState extends State<HomeTab> {
                               ],
                             ),
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                formatCurrency(card.currentBalance, card.currency),
-                                style: GVTxt.body(
-                                  c,
-                                  weight: FontWeight.w700,
-                                  color: card.currentBalance > 0 ? c.red : c.green,
-                                  tabular: true,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      formatCurrency(card.currentBalance, card.currency),
+                                      style: GVTxt.body(
+                                        c,
+                                        weight: FontWeight.w700,
+                                        color: card.currentBalance > 0 ? c.red : c.green,
+                                        tabular: true,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Icon(Icons.tune_rounded, size: 15, color: c.mut),
-                            ],
+                                const SizedBox(width: 6),
+                                Icon(Icons.tune_rounded, size: 15, color: c.mut),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -1550,15 +1574,30 @@ class _HomeTabState extends State<HomeTab> {
           const SizedBox(height: 18),
           Row(
             key: st.spaceCreditCards.isEmpty ? _debtKey : null,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'PRÉSTAMOS',
-                style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+              Expanded(
+                child: Text(
+                  'PRÉSTAMOS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GVTxt.xs2(
+                    c,
+                    color: c.tertiary,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
               ),
-              Text(
-                formatMoney(st.totalLoansDebtCop),
-                style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    formatMoney(st.totalLoansDebtCop),
+                    style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+                  ),
+                ),
               ),
             ],
           ),
@@ -1567,57 +1606,88 @@ class _HomeTabState extends State<HomeTab> {
             final paidRatio = loan.principal > 0
                 ? ((loan.principal - loan.balance) / loan.principal).clamp(0.0, 1.0)
                 : 0.0;
+            final loanRateText = loan.annualRate != null && loan.annualRate! > 0
+                ? (loan.annualRate! % 1 == 0
+                      ? loan.annualRate!.round().toString()
+                      : loan.annualRate!.toStringAsFixed(1))
+                : null;
             final details = <String>[
               if (loan.cuota != null && loan.cuota! > 0)
                 'Cuota ${formatCurrency(loan.cuota!, loan.currency)}',
               if (loan.termMonths != null) '${loan.paidCount}/${loan.termMonths} cuotas',
-              if (loan.nextDueDate != null) 'Próx. ${shortDateEs(loan.nextDueDate!)}',
+              if (loanRateText != null) 'Tasa $loanRateText% E.A.',
+              if (loan.nextDueDate != null)
+                'Próx. ${shortDateEs(loan.nextDueDate!)}'
+              else if (loan.paymentDay != null)
+                'Pago día ${loan.paymentDay}',
+              if (loan.account != null && loan.account!.trim().isNotEmpty) loan.account!.trim(),
+              if (loan.principal > 0 && (loan.principal - loan.balance).abs() > 1)
+                'Capital ${formatCurrency(loan.principal, loan.currency)}',
             ];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: c.card2,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: InkWell(
+                onTap: () => _showEditLoanSheet(context, c, st, loan),
                 borderRadius: BorderRadius.circular(GVRadius.control),
-                border: Border.all(color: c.line),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.card2,
+                    borderRadius: BorderRadius.circular(GVRadius.control),
+                    border: Border.all(color: c.line),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          loan.name,
-                          style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              loan.name,
+                              style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      formatCurrency(loan.balance, loan.currency),
+                                      style: GVTxt.body(
+                                        c,
+                                        weight: FontWeight.w700,
+                                        color: loan.balance > 0 ? c.red : c.green,
+                                        tabular: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(Icons.tune_rounded, size: 15, color: c.mut),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(height: 6),
                       Text(
-                        formatCurrency(loan.balance, loan.currency),
-                        style: GVTxt.body(
-                          c,
-                          weight: FontWeight.w700,
-                          color: loan.balance > 0 ? c.red : c.green,
-                          tabular: true,
-                        ),
+                        details.isNotEmpty ? details.join(' · ') : 'Configurar cuota, plazo y tasa',
+                        style: GVTxt.xs2(c, color: details.isNotEmpty ? c.mut : c.blue),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 8),
+                      GVAnimatedProgressBar(value: paidRatio, color: c.blue, height: 4),
                     ],
                   ),
-                  if (details.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      details.join(' · '),
-                      style: GVTxt.xs2(c, color: c.mut),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  GVAnimatedProgressBar(value: paidRatio, color: c.blue, height: 4),
-                ],
+                ),
               ),
             );
           }),
@@ -1800,6 +1870,179 @@ class _HomeTabState extends State<HomeTab> {
       nameCtrl.dispose();
       balCtrl.dispose();
       rateCtrl.dispose();
+    });
+  }
+
+  void _showEditLoanSheet(BuildContext context, GVColors c, GoldVaultState st, LoanItem loan) {
+    final balanceCtrl = TextEditingController(
+      text: loan.balance > 0 ? loan.balance.round().toString() : '',
+    );
+    final cuotaCtrl = TextEditingController(
+      text: loan.cuota != null && loan.cuota! > 0 ? loan.cuota!.round().toString() : '',
+    );
+    final termCtrl = TextEditingController(text: loan.termMonths?.toString() ?? '');
+    final rateCtrl = TextEditingController(
+      text: loan.annualRate != null && loan.annualRate! > 0
+          ? (loan.annualRate! % 1 == 0
+                ? loan.annualRate!.round().toString()
+                : loan.annualRate!.toString())
+          : '',
+    );
+    final dayCtrl = TextEditingController(text: loan.paymentDay?.toString() ?? '');
+    final accountCtrl = TextEditingController(text: loan.account ?? '');
+    var saving = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, bottom + 24),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: c.lineStrong,
+                        borderRadius: BorderRadius.circular(GVRadius.pill),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Configurar ${loan.name}', style: GVTxt.h3(c)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Capital inicial: ${formatCurrency(loan.principal, loan.currency)}',
+                    style: GVTxt.xs(c),
+                  ),
+                  const SizedBox(height: 14),
+                  GVTextField(
+                    controller: balanceCtrl,
+                    hintText: 'Saldo pendiente (ej: 9500000)',
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GVTextField(
+                          controller: cuotaCtrl,
+                          hintText: 'Cuota mensual',
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GVTextField(
+                          controller: termCtrl,
+                          hintText: 'Plazo (meses)',
+                          keyboardType: TextInputType.number,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GVTextField(
+                          controller: rateCtrl,
+                          hintText: 'Tasa E.A. % (ej: 28.5)',
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GVTextField(
+                          controller: dayCtrl,
+                          hintText: 'Día pago (1-31)',
+                          keyboardType: TextInputType.number,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  GVTextField(
+                    controller: accountCtrl,
+                    hintText: 'Cuenta de pago (opcional, ej: Nu Bank)',
+                  ),
+                  const SizedBox(height: 18),
+                  GVPillButton(
+                    label: saving ? 'Guardando…' : 'Guardar préstamo',
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final bal = double.tryParse(
+                              balanceCtrl.text.trim().replaceAll(',', '.'),
+                            );
+                            final cuota = double.tryParse(
+                              cuotaCtrl.text.trim().replaceAll(',', '.'),
+                            );
+                            final term = int.tryParse(termCtrl.text.trim());
+                            final rate = double.tryParse(rateCtrl.text.trim().replaceAll(',', '.'));
+                            final day = int.tryParse(dayCtrl.text.trim());
+                            final acct = accountCtrl.text.trim();
+                            if (bal == null &&
+                                cuota == null &&
+                                term == null &&
+                                rate == null &&
+                                day == null &&
+                                acct.isEmpty) {
+                              Navigator.pop(sheetCtx);
+                              return;
+                            }
+                            setSheetState(() => saving = true);
+                            try {
+                              await st.updateLoan(
+                                loanId: loan.id,
+                                balance: bal,
+                                cuota: (cuota != null && cuota > 0) ? cuota : null,
+                                termMonths: (term != null && term >= 1 && term <= 480)
+                                    ? term
+                                    : null,
+                                annualRate: (rate != null && rate >= 0 && rate <= 200)
+                                    ? rate
+                                    : null,
+                                paymentDay: (day != null && day >= 1 && day <= 31) ? day : null,
+                                account: acct.isNotEmpty ? acct : null,
+                              );
+                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            } catch (e) {
+                              setSheetState(() => saving = false);
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text('No se pudo actualizar el préstamo: $e')),
+                                );
+                              }
+                            }
+                          },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      balanceCtrl.dispose();
+      cuotaCtrl.dispose();
+      termCtrl.dispose();
+      rateCtrl.dispose();
+      dayCtrl.dispose();
+      accountCtrl.dispose();
     });
   }
 

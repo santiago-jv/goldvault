@@ -250,4 +250,85 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final width in [360.0, 1280.0]) {
+    testWidgets(
+      'HomeTab renders full credit card and loan metadata without overflow at ${width}px',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final st = GoldVaultState();
+        addTearDown(st.dispose);
+        final sp = SpaceModel.fromTemplate('complete', first: true);
+        st.spaces[sp.id] = sp;
+        st.creditCards = [
+          CreditCardItem(
+            id: 'cc_nu',
+            spaceId: sp.id,
+            name: 'Nu Crédito',
+            limit: 4500000,
+            statementBalance: 300000,
+            currentBalance: 450000,
+            cutDay: 15,
+            dueDay: 28,
+            minimumPayment: 180000,
+            annualRate: 27.5,
+            currency: 'COP',
+          ),
+        ];
+        st.loans = [
+          LoanItem(
+            id: 'loan_nu',
+            spaceId: sp.id,
+            name: 'Libre inversión Nu',
+            principal: 10884808,
+            balance: 9800000,
+            currency: 'COP',
+            annualRate: 28.5,
+            termMonths: 12,
+            cuota: 1036514,
+            firstDueDate: '2027-01-08',
+            nextDueDate: '2027-01-08',
+            paymentDay: 8,
+            account: 'Nu Bank',
+            paidCount: 1,
+          ),
+        ];
+
+        final ctrl = TextEditingController();
+        addTearDown(ctrl.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: GoldTheme.dark,
+            home: Scaffold(
+              body: HomeTab(
+                state: st,
+                quickController: ctrl,
+                onSubmitQuickEntry: () {},
+                onOpenSheet: ({editing, prefilled}) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Cuentas'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Cupo'), findsOneWidget);
+        expect(find.textContaining('Corte día 15'), findsOneWidget);
+        expect(find.textContaining('Pago día 28'), findsOneWidget);
+        expect(find.textContaining('Mín.'), findsOneWidget);
+        expect(find.textContaining('Tasa 27.5% E.A.'), findsOneWidget);
+        expect(find.textContaining('1/12 cuotas'), findsOneWidget);
+        expect(find.textContaining('Tasa 28.5% E.A.'), findsOneWidget);
+        expect(find.textContaining('Nu Bank'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
