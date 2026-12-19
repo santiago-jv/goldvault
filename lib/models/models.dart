@@ -277,9 +277,10 @@ class AccountItem {
   final String id;
   final String spaceId;
   final String name;
-  final String type; // 'bank' | 'savings' | 'wallet' | 'cash'
+  final String type; // 'bank' | 'savings' | 'pocket' | 'wallet' | 'cash'
   final String currency; // 'COP' | 'USD'
   final double balance;
+  final double? annualRate;
   final String? balanceAsOf;
 
   const AccountItem({
@@ -289,8 +290,37 @@ class AccountItem {
     required this.type,
     required this.currency,
     required this.balance,
+    this.annualRate,
     this.balanceAsOf,
   });
+
+  double? get estimatedMonthlyYield {
+    final rate = annualRate;
+    if (rate == null) return null;
+    if (rate <= 0 || balance <= 0) return 0.0;
+    final monthlyRate = pow(1.0 + rate / 100.0, 1.0 / 12.0) - 1.0;
+    return ((balance * monthlyRate) * 100).round() / 100;
+  }
+
+  AccountItem copyWith({
+    String? id,
+    String? spaceId,
+    String? name,
+    String? type,
+    String? currency,
+    double? balance,
+    double? annualRate,
+    String? balanceAsOf,
+  }) => AccountItem(
+    id: id ?? this.id,
+    spaceId: spaceId ?? this.spaceId,
+    name: name ?? this.name,
+    type: type ?? this.type,
+    currency: currency ?? this.currency,
+    balance: balance ?? this.balance,
+    annualRate: annualRate ?? this.annualRate,
+    balanceAsOf: balanceAsOf ?? this.balanceAsOf,
+  );
 
   factory AccountItem.fromJson(Map<String, dynamic> j) => AccountItem(
     id: (j['id'] ?? '').toString(),
@@ -299,6 +329,9 @@ class AccountItem {
     type: (j['type'] ?? 'bank').toString(),
     currency: (j['currency'] ?? 'COP').toString().toUpperCase(),
     balance: double.tryParse(j['balance']?.toString() ?? '0') ?? 0.0,
+    annualRate: (j['annual_rate'] ?? j['yield_rate']) != null
+        ? double.tryParse((j['annual_rate'] ?? j['yield_rate']).toString())
+        : null,
     balanceAsOf: j['balance_as_of']?.toString(),
   );
 
@@ -309,6 +342,7 @@ class AccountItem {
     'type': type,
     'currency': currency,
     'balance': balance,
+    'annual_rate': annualRate,
     'balance_as_of': balanceAsOf,
   };
 }

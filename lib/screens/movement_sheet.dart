@@ -58,11 +58,13 @@ class _MovementSheetState extends State<MovementSheet> {
     descCtrl = TextEditingController(text: src?.desc ?? '');
     category = src?.category ?? (sp.categories.isNotEmpty ? sp.categories.first.name : 'Otros');
     paymentMethod = type == 'income' ? 'account' : (src?.paymentMethod ?? 'account');
-    account =
-        src?.account ??
-        (paymentMethod == 'credit_card'
-            ? (sp.creditCards.isNotEmpty ? sp.creditCards.first : null)
-            : (sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo'));
+    account = (src?.account != null && src!.account!.trim().isNotEmpty)
+        ? src.account!.trim()
+        : (type == 'expense'
+              ? null
+              : (paymentMethod == 'credit_card'
+                    ? (sp.creditCards.isNotEmpty ? sp.creditCards.first : null)
+                    : (sp.accounts.isNotEmpty ? sp.accounts.first : null)));
     source = src?.source ?? (sp.sources.isNotEmpty ? sp.sources.first : 'Salario');
     goalId = src?.goalId ?? (sp.goals.isNotEmpty ? sp.goals.first.id : null);
     status = src?.status ?? 'paid';
@@ -318,9 +320,11 @@ class _MovementSheetState extends State<MovementSheet> {
             ),
             const SizedBox(height: 16),
 
-            // Payment method selector: bank account or credit card
+            // Payment method selector: account/pocket or credit card (mandatory for expenses)
             Text(
-              type == 'income' ? 'CUENTA DESTINO' : 'MÉTODO DE PAGO',
+              type == 'income'
+                  ? 'CUENTA DESTINO'
+                  : (type == 'expense' ? '¿DE DÓNDE SALIÓ EL DINERO?' : 'CUENTA ORIGEN'),
               style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
             ),
             if (type != 'income') ...[
@@ -328,15 +332,18 @@ class _MovementSheetState extends State<MovementSheet> {
               GVSegmentedControl<String>(
                 value: paymentMethod,
                 items: const [
-                  ('account', 'Cuenta bancaria'),
+                  ('account', 'Cuenta / Bolsillo'),
                   ('credit_card', 'Tarjeta de crédito'),
                 ],
                 onChanged: (next) => setState(() {
                   paymentMethod = next;
+                  _error = null;
                   if (next == 'credit_card') {
                     account = sp.creditCards.isNotEmpty ? sp.creditCards.first : null;
                   } else {
-                    account = sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo';
+                    account = type == 'expense'
+                        ? null
+                        : (sp.accounts.isNotEmpty ? sp.accounts.first : null);
                   }
                 }),
               ),
@@ -346,9 +353,28 @@ class _MovementSheetState extends State<MovementSheet> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: sp.accounts.map((acc) {
-                  return _selectPill(c, acc, account == acc, () => setState(() => account = acc));
-                }).toList(),
+                children: [
+                  ..._mergedAccountNames(sp).map((acc) {
+                    final acctMeta = _findAccountByName(acc);
+                    final isPocket = acctMeta?.type == 'pocket';
+                    return _selectPill(
+                      c,
+                      acc,
+                      account == acc,
+                      () => setState(() {
+                        account = acc;
+                        _error = null;
+                      }),
+                      icon: isPocket ? Icons.lock_outline_rounded : null,
+                    );
+                  }),
+                  _selectPill(
+                    c,
+                    '+ Nueva cuenta / bolsillo',
+                    false,
+                    () => _showQuickAddAccountDialog(context, sp),
+                  ),
+                ],
               )
             else
               Wrap(
@@ -360,7 +386,10 @@ class _MovementSheetState extends State<MovementSheet> {
                       c,
                       card,
                       account == card,
-                      () => setState(() => account = card),
+                      () => setState(() {
+                        account = card;
+                        _error = null;
+                      }),
                       icon: Icons.credit_card_outlined,
                     );
                   }),
@@ -393,9 +422,11 @@ class _MovementSheetState extends State<MovementSheet> {
                         Navigator.pop(context);
                         return;
                       }
-                      if (!valid ||
-                          descCtrl.text.trim().length > 160 ||
-                          (paymentMethod == 'credit_card' && account == null)) {
+                      final missingOrigin =
+                          (type == 'expense' && (account == null || account!.trim().isEmpty)) ||
+                          (paymentMethod == 'credit_card' &&
+                              (account == null || account!.trim().isEmpty));
+                      if (!valid || descCtrl.text.trim().length > 160 || missingOrigin) {
                         setState(
                           () => _error = !valid
                               ? (currency == 'USD'
@@ -403,7 +434,9 @@ class _MovementSheetState extends State<MovementSheet> {
                                     : 'Ingresa un monto válido en pesos, por ejemplo 25.000.')
                               : descCtrl.text.trim().length > 160
                               ? 'Usa hasta 160 caracteres en la descripción.'
-                              : 'Selecciona o agrega una tarjeta.',
+                              : paymentMethod == 'credit_card'
+                              ? 'Selecciona o agrega una tarjeta.'
+                              : 'Selecciona de qué cuenta, bolsillo o tarjeta salió el dinero.',
                         );
                         return;
                       }
@@ -419,7 +452,7 @@ class _MovementSheetState extends State<MovementSheet> {
                           ? account!.trim()
                           : (effectiveMethod == 'credit_card'
                                 ? 'Tarjeta de crédito'
-                                : (sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo'));
+                                : (sp.accounts.isNotEmpty ? sp.accounts.first : ''));
                       final mv = MovementModel(
                         id: widget.editing?.id ?? genId('mv'),
                         space: sp.id,
@@ -482,6 +515,127 @@ class _MovementSheetState extends State<MovementSheet> {
         ),
       ),
     );
+  }
+
+  List<String> _mergedAccountNames(SpaceModel sp) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final name in [...sp.accounts, ...widget.state.spaceAccounts.map((a) => a.name)]) {
+      final clean = name.trim();
+      if (clean.isEmpty) continue;
+      final key = normText(clean);
+      if (seen.add(key)) result.add(clean);
+    }
+    return result;
+  }
+
+  AccountItem? _findAccountByName(String name) {
+    final target = normText(name);
+    for (final a in widget.state.spaceAccounts) {
+      if (normText(a.name) == target) return a;
+    }
+    return null;
+  }
+
+  Future<void> _showQuickAddAccountDialog(BuildContext context, SpaceModel sp) async {
+    final c = GVColors.of(context);
+    final nameCtrl = TextEditingController();
+    final rateCtrl = TextEditingController();
+    var acctType = 'bank';
+    String? errorMsg;
+
+    final created = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: c.card,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('Nueva cuenta o bolsillo', style: GVTxt.h3(c)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GVTextField(controller: nameCtrl, hintText: 'Ej: Nu Bank, Bolsillo Viaje'),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final (key, lbl) in const [
+                      ('bank', 'Banco'),
+                      ('savings', 'Ahorro'),
+                      ('pocket', 'Bolsillo'),
+                      ('wallet', 'Billetera'),
+                      ('cash', 'Efectivo'),
+                    ])
+                      ChoiceChip(
+                        label: Text(lbl),
+                        selected: acctType == key,
+                        onSelected: (_) => setDlgState(() => acctType = key),
+                      ),
+                  ],
+                ),
+                if (acctType == 'pocket' || acctType == 'savings') ...[
+                  const SizedBox(height: 12),
+                  GVTextField(
+                    controller: rateCtrl,
+                    hintText: 'Rendimiento % E.A. (opcional, ej: 11.5)',
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ],
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(errorMsg!, style: GVTxt.xs(c, color: c.red)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('Cancelar', style: GVTxt.sm(c, color: c.mut)),
+            ),
+            TextButton(
+              onPressed: () async {
+                final cleanName = nameCtrl.text.trim();
+                if (cleanName.isEmpty) {
+                  setDlgState(() => errorMsg = 'Ingresa un nombre.');
+                  return;
+                }
+                final parsedRate = double.tryParse(rateCtrl.text.trim().replaceAll(',', '.'));
+                try {
+                  await widget.state.createAccount(
+                    name: cleanName,
+                    type: acctType,
+                    annualRate: (parsedRate != null && parsedRate >= 0 && parsedRate <= 100)
+                        ? parsedRate
+                        : null,
+                    spaceId: sp.id,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx, cleanName);
+                } catch (e) {
+                  setDlgState(() => errorMsg = 'No se pudo crear: $e');
+                }
+              },
+              child: Text(
+                'Crear',
+                style: GVTxt.sm(c, weight: FontWeight.w700, color: c.txt),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    rateCtrl.dispose();
+    if (mounted && _sameContext && created != null && created.isNotEmpty) {
+      setState(() {
+        paymentMethod = 'account';
+        account = created;
+        _error = null;
+      });
+    }
   }
 
   Future<void> _showQuickAddCardDialog(BuildContext context, SpaceModel sp) async {

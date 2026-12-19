@@ -287,6 +287,7 @@ void main() {
       type: 'expense',
       desc: 'Dinner',
       amount: 50000,
+      account: 'Nequi',
       fx: const FxInfo(ccy: 'USD', amount: 12.5, rate: 4000),
     );
     state.movements.add(original);
@@ -300,7 +301,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('12.50'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'Dinner at home');
-    await tester.ensureVisible(find.text('Guardar movimiento'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Guardar movimiento'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar movimiento'));
     await tester.pumpAndSettle();

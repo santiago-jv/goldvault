@@ -362,9 +362,20 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   void _restoreUser(SharedPreferences prefs, String uid) {
-    webhookToken = prefs.getString('gv_webhook_token') ?? _generateToken();
-    unawaited(prefs.setString('gv_webhook_owner', uid));
-    unawaited(prefs.setString('gv_webhook_token', webhookToken));
+    final scopedKey = 'gv_webhook_token_$uid';
+    final scoped = prefs.getString(scopedKey);
+    if (scoped != null && scoped.isNotEmpty) {
+      webhookToken = scoped;
+    } else if (prefs.getString('gv_webhook_owner') == uid) {
+      final legacy = prefs.getString('gv_webhook_token');
+      webhookToken = (legacy != null && legacy.isNotEmpty) ? legacy : _generateToken();
+      unawaited(prefs.setString(scopedKey, webhookToken));
+      unawaited(prefs.remove('gv_webhook_token'));
+      unawaited(prefs.remove('gv_webhook_owner'));
+    } else {
+      webhookToken = _generateToken();
+      unawaited(prefs.setString(scopedKey, webhookToken));
+    }
     _loadLocalCache(prefs, uid);
     _loadPendingOps(prefs, uid);
   }
@@ -628,6 +639,26 @@ class GoldVaultState extends ChangeNotifier {
     var total = 0.0;
     for (final a in spaceAccounts) {
       total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+    }
+    return total.round();
+  }
+
+  int get pocketsBalanceCop {
+    var total = 0.0;
+    for (final a in spaceAccounts) {
+      if (a.type == 'pocket') {
+        total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+      }
+    }
+    return total.round();
+  }
+
+  int get savingsBalanceCop {
+    var total = 0.0;
+    for (final a in spaceAccounts) {
+      if (a.type == 'savings' || a.type == 'pocket') {
+        total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+      }
     }
     return total.round();
   }
@@ -1360,8 +1391,9 @@ class GoldVaultState extends ChangeNotifier {
           webhookToken = dbToken;
           try {
             final prefs = await SharedPreferences.getInstance();
-            if (epoch != _epoch) return false;
-            await prefs.setString('gv_webhook_token', webhookToken);
+            final uid = session?.user.id;
+            if (epoch != _epoch || uid == null) return false;
+            await prefs.setString('gv_webhook_token_$uid', webhookToken);
           } catch (_) {}
         } else if (_cloud is SupabaseCloudAdapter) {
           await pushProfile();
@@ -1877,6 +1909,98 @@ class GoldVaultState extends ChangeNotifier {
       throw Exception(data['error'] ?? 'Error (${res.statusCode})');
     }
     await loadApiKeys();
+  }
+
+  /// Creates a new bank, savings, pocket, wallet, or cash account via goldvault-api.
+  Future<AccountItem?> createAccount({
+    required String name,
+    required String type,
+    String currency = 'COP',
+    double balance = 0.0,
+    double? annualRate,
+    String? spaceId,
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('El nombre de la cuenta es obligatorio.');
+    }
+    final targetSpaceId = spaceId ?? curSpace.id;
+    if (session == null) {
+      final local = AccountItem(
+        id: 'acc_${normText(cleanName).replaceAll(RegExp(r'[^a-z0-9]+'), '_')}',
+        spaceId: targetSpaceId,
+        name: cleanName,
+        type: type,
+        currency: currency.toUpperCase(),
+        balance: balance,
+        annualRate: annualRate,
+        balanceAsOf: todayIso(),
+      );
+      accounts = [...accounts.where((a) => a.id != local.id), local];
+      final sp = spaces[targetSpaceId];
+      if (sp != null && !sp.accounts.any((n) => normText(n) == normText(cleanName))) {
+        sp.accounts.add(cleanName);
+      }
+      notifyListeners();
+      return local;
+    }
+    final res = await http
+        .post(
+          Uri.parse('$apiBaseUrl/api/v1/accounts'),
+          headers: _apiAuthHeaders(),
+          body: jsonEncode({
+            'space_id': targetSpaceId,
+            'name': cleanName,
+            'type': type,
+            'currency': currency.toUpperCase(),
+            'balance': balance,
+            'annual_rate': ?annualRate,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 400 || data['ok'] == false) {
+      throw Exception(data['error'] ?? 'Error (${res.statusCode})');
+    }
+    await syncAll();
+    final raw = data['account'];
+    return raw is Map ? AccountItem.fromJson(Map<String, dynamic>.from(raw)) : null;
+  }
+
+  /// Updates an account or pocket (name, type, balance, currency, annual_rate) via goldvault-api.
+  Future<void> updateAccount({
+    required String accountId,
+    String? name,
+    String? type,
+    double? balance,
+    String? currency,
+    double? annualRate,
+    bool clearAnnualRate = false,
+    String? spaceId,
+  }) async {
+    if (session == null) return;
+    final body = <String, dynamic>{
+      'space_id': ?spaceId,
+      'name': ?name,
+      'type': ?type,
+      'balance': ?balance,
+      'currency': ?currency,
+      if (clearAnnualRate) 'annual_rate': null else 'annual_rate': ?annualRate,
+    };
+    if (body.isEmpty) return;
+    final id = Uri.encodeComponent(accountId);
+    final res = await http
+        .patch(
+          Uri.parse('$apiBaseUrl/api/v1/accounts/$id'),
+          headers: _apiAuthHeaders(),
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 400 || data['ok'] == false) {
+      throw Exception(data['error'] ?? 'Error (${res.statusCode})');
+    }
+    await syncAll();
   }
 
   /// Updates credit card metadata (limit, cut_day, due_day, minimum_payment, annual_rate) via goldvault-api.

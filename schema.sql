@@ -41,13 +41,13 @@ CREATE TABLE IF NOT EXISTS public.movements (
   id            text        NOT NULL,
   space_id      text        NOT NULL,
   date          text        NOT NULL, -- ISO format YYYY-MM-DD
-  type          text        NOT NULL CHECK (type IN ('expense', 'saving', 'income')),
+  type          text        NOT NULL CHECK (type IN ('expense', 'income', 'saving', 'adjustment', 'transfer', 'card_payment', 'loan_payment')),
   desc_txt      text        NULL,     -- Legacy fallback column; primary column is "desc"
   "desc"        text        NULL,
   amount        bigint      NOT NULL DEFAULT 0,
   category      text        NULL,
   account       text        NULL,
-  status        text        NOT NULL DEFAULT 'paid' CHECK (status IN ('paid', 'pending', 'cancelled')),
+  status        text        NOT NULL DEFAULT 'paid' CHECK (status IN ('paid', 'pending', 'planned', 'cancelled')),
   goal_id       text        NULL,
   source        text        NULL,
   orig_currency text        NULL,
@@ -361,3 +361,38 @@ ALTER TABLE public.loans
 -- Persist billing cycle start day (e.g. 10 for 10th-to-9th cycle) on spaces
 ALTER TABLE public.spaces
   ADD COLUMN IF NOT EXISTS cycle_start_day int;
+
+-- =============================================================================
+-- 9. FULL LEDGER CHECK CONSTRAINTS, POCKETS (annual_rate) & CARD APR
+-- =============================================================================
+ALTER TABLE public.movements
+  DROP CONSTRAINT IF EXISTS movements_type_check;
+ALTER TABLE public.movements
+  ADD CONSTRAINT movements_type_check
+  CHECK (type IN ('expense', 'income', 'saving', 'adjustment', 'transfer', 'card_payment', 'loan_payment'));
+
+ALTER TABLE public.movements
+  DROP CONSTRAINT IF EXISTS movements_status_check;
+ALTER TABLE public.movements
+  ADD CONSTRAINT movements_status_check
+  CHECK (status IN ('paid', 'pending', 'planned', 'cancelled'));
+
+ALTER TABLE public.accounts
+  ADD COLUMN IF NOT EXISTS annual_rate numeric NULL;
+
+ALTER TABLE public.credit_cards
+  ADD COLUMN IF NOT EXISTS annual_rate numeric NULL;
+
+-- Ensure optional account/card columns match API contract
+ALTER TABLE public.accounts
+  DROP CONSTRAINT IF EXISTS accounts_type_check;
+ALTER TABLE public.accounts
+  ADD CONSTRAINT accounts_type_check
+  CHECK (type IN ('bank', 'savings', 'pocket', 'wallet', 'cash'));
+
+-- Helpful partial indexes for non-deleted movement queries and sync
+CREATE INDEX IF NOT EXISTS idx_movements_user_updated_at
+  ON public.movements (user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_movements_user_active_date
+  ON public.movements (user_id, space_id, date DESC)
+  WHERE deleted_at IS NULL;

@@ -943,18 +943,9 @@ class _HomeTabState extends State<HomeTab> {
 
   Widget _buildLedgerSnapshot(GVColors c, GoldVaultState st) {
     final activeCount = st.spaceAccounts.where((a) => a.balance.abs() > 0.005).length;
-    var savingsCop = 0.0;
-    for (final a in st.spaceAccounts) {
-      final isSavings =
-          a.type == 'savings' ||
-          a.name.toLowerCase().contains('cajita') ||
-          a.name.toLowerCase().contains('ahorro');
-      if (isSavings) {
-        savingsCop += a.currency == 'USD' ? a.balance * st.fxRate : a.balance;
-      }
-    }
+    final savingsCop = st.savingsBalanceCop;
     final liquidSubtitle = savingsCop > 0 && activeCount > 0
-        ? '$activeCount ${activeCount == 1 ? 'cuenta' : 'cuentas'} · Ahorro ${_shortCop(savingsCop.round())}'
+        ? '$activeCount ${activeCount == 1 ? 'cuenta' : 'cuentas'} · Ahorro ${_shortCop(savingsCop)}'
         : activeCount > 0
         ? '$activeCount ${activeCount == 1 ? 'cuenta activa' : 'cuentas activas'}'
         : 'Sin saldo registrado';
@@ -1072,6 +1063,8 @@ class _HomeTabState extends State<HomeTab> {
 
   String _accountTypeLabel(AccountItem acct) {
     switch (acct.type) {
+      case 'pocket':
+        return 'Bolsillo';
       case 'savings':
         return 'Ahorro';
       case 'wallet':
@@ -1080,6 +1073,9 @@ class _HomeTabState extends State<HomeTab> {
         return 'Efectivo';
     }
     final lower = acct.name.toLowerCase();
+    if (lower.contains('bolsillo') || lower.contains('boveda') || lower.contains('bóveda')) {
+      return 'Bolsillo';
+    }
     if (lower.contains('efectivo') || lower.contains('cash')) return 'Efectivo';
     if (lower.contains('nequi') || lower.contains('daviplata') || lower.contains('dale')) {
       return 'Billetera';
@@ -1088,8 +1084,17 @@ class _HomeTabState extends State<HomeTab> {
     return 'Banco';
   }
 
+  String _formatAnnualRate(double? rate) {
+    if (rate == null || rate <= 0) return '';
+    return rate % 1 == 0
+        ? '${rate.round()}% E.A.'
+        : '${rate.toStringAsFixed(1).replaceAll('.', ',')}% E.A.';
+  }
+
   IconData _accountTypeIcon(AccountItem acct) {
     switch (_accountTypeLabel(acct)) {
+      case 'Bolsillo':
+        return Icons.lock_outline_rounded;
       case 'Ahorro':
         return Icons.savings_rounded;
       case 'Efectivo':
@@ -1103,6 +1108,8 @@ class _HomeTabState extends State<HomeTab> {
 
   Color _accountTypeColor(AccountItem acct, GVColors c) {
     switch (_accountTypeLabel(acct)) {
+      case 'Bolsillo':
+        return c.green;
       case 'Ahorro':
         return c.green;
       case 'Efectivo':
@@ -1116,119 +1123,137 @@ class _HomeTabState extends State<HomeTab> {
 
   Widget _buildActiveAccountRow(GVColors c, GoldVaultState st, AccountItem acct) {
     final typeLabel = _accountTypeLabel(acct);
+    final rateLabel = _formatAnnualRate(acct.annualRate);
+    final metaLabel = rateLabel.isNotEmpty ? '$typeLabel · $rateLabel' : typeLabel;
     final tint = _accountTypeColor(acct, c);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: c.card2,
-        borderRadius: BorderRadius.circular(GVRadius.control),
-        border: Border.all(color: c.line),
-      ),
-      child: Row(
-        children: [
-          GVSquircleIcon(
-            size: 34,
-            backgroundColor: tint.withValues(alpha: 0.14),
-            borderColor: tint.withValues(alpha: 0.24),
-            child: Icon(_accountTypeIcon(acct), size: 17, color: tint),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return InkWell(
+      onTap: () => _showAccountSheet(context, c, st, editing: acct),
+      borderRadius: BorderRadius.circular(GVRadius.control),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: c.card2,
+          borderRadius: BorderRadius.circular(GVRadius.control),
+          border: Border.all(color: c.line),
+        ),
+        child: Row(
+          children: [
+            GVSquircleIcon(
+              size: 34,
+              backgroundColor: tint.withValues(alpha: 0.14),
+              borderColor: tint.withValues(alpha: 0.24),
+              child: Icon(_accountTypeIcon(acct), size: 17, color: tint),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    acct.name,
+                    style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    metaLabel,
+                    style: GVTxt.xs2(c, color: rateLabel.isNotEmpty ? c.green : c.mut),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  acct.name,
-                  style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  formatCurrency(acct.balance, acct.currency),
+                  style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  typeLabel,
-                  style: GVTxt.xs2(c, color: c.mut),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                if (acct.currency == 'USD') ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
+                    style: GVTxt.xs2(c, color: c.mut, tabular: true),
+                  ),
+                ],
               ],
             ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                formatCurrency(acct.balance, acct.currency),
-                style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
-              ),
-              if (acct.currency == 'USD') ...[
-                const SizedBox(height: 2),
-                Text(
-                  '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
-                  style: GVTxt.xs2(c, color: c.mut, tabular: true),
-                ),
-              ],
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildActiveAccountCard(GVColors c, GoldVaultState st, AccountItem acct) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.card2,
-        borderRadius: BorderRadius.circular(GVRadius.control),
-        border: Border.all(color: c.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  acct.name,
-                  style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final rateLabel = _formatAnnualRate(acct.annualRate);
+    return InkWell(
+      onTap: () => _showAccountSheet(context, c, st, editing: acct),
+      borderRadius: BorderRadius.circular(GVRadius.control),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: c.card2,
+          borderRadius: BorderRadius.circular(GVRadius.control),
+          border: Border.all(color: c.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    acct.name,
+                    style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+                const SizedBox(width: 6),
+                Text(_accountTypeLabel(acct), style: GVTxt.xs2(c, color: c.mut), maxLines: 1),
+              ],
+            ),
+            if (rateLabel.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                rateLabel,
+                style: GVTxt.xs2(c, color: c.green, weight: FontWeight.w600),
               ),
-              const SizedBox(width: 6),
-              Text(_accountTypeLabel(acct), style: GVTxt.xs2(c, color: c.mut), maxLines: 1),
             ],
-          ),
-          const SizedBox(height: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  formatCurrency(acct.balance, acct.currency),
-                  style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
-                ),
-              ),
-              if (acct.currency == 'USD') ...[
-                const SizedBox(height: 2),
+            const SizedBox(height: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
-                    style: GVTxt.xs2(c, color: c.mut, tabular: true),
-                    maxLines: 1,
+                    formatCurrency(acct.balance, acct.currency),
+                    style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
                   ),
                 ),
+                if (acct.currency == 'USD') ...[
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
+                      style: GVTxt.xs2(c, color: c.mut, tabular: true),
+                      maxLines: 1,
+                    ),
+                  ),
+                ],
               ],
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1298,15 +1323,42 @@ class _HomeTabState extends State<HomeTab> {
       children: [
         if (st.spaceAccounts.isNotEmpty) ...[
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'CUENTAS Y AHORRO',
-                style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+              Expanded(
+                child: Text(
+                  'CUENTAS Y AHORRO',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GVTxt.xs2(
+                    c,
+                    color: c.tertiary,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
               ),
-              Text(
-                formatMoney(st.totalLiquidBalanceCop),
-                style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    formatMoney(st.totalLiquidBalanceCop),
+                    style: GVTxt.xs2(c, color: c.mut, weight: FontWeight.w600, tabular: true),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: () => _showAccountSheet(context, c, st),
+                borderRadius: BorderRadius.circular(GVRadius.pill),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Text(
+                    '+ Crear',
+                    style: GVTxt.xs2(c, color: c.blue, weight: FontWeight.w700),
+                  ),
+                ),
               ),
             ],
           ),
@@ -1350,28 +1402,32 @@ class _HomeTabState extends State<HomeTab> {
               spacing: 8,
               runSpacing: 8,
               children: zeroAccounts.map((acct) {
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: c.card2.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(GVRadius.control),
-                    border: Border.all(color: c.line),
-                  ),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: acct.name,
-                          style: GVTxt.xs2(c, weight: FontWeight.w600, color: c.mut),
-                        ),
-                        TextSpan(
-                          text: ' · ${formatCurrency(0, acct.currency)}',
-                          style: GVTxt.xs2(c, color: c.tertiary, tabular: true),
-                        ),
-                      ],
+                return InkWell(
+                  onTap: () => _showAccountSheet(context, c, st, editing: acct),
+                  borderRadius: BorderRadius.circular(GVRadius.control),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: c.card2.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(GVRadius.control),
+                      border: Border.all(color: c.line),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: acct.name,
+                            style: GVTxt.xs2(c, weight: FontWeight.w600, color: c.mut),
+                          ),
+                          TextSpan(
+                            text: ' · ${formatCurrency(0, acct.currency)}',
+                            style: GVTxt.xs2(c, color: c.tertiary, tabular: true),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 );
               }).toList(),
@@ -1568,6 +1624,183 @@ class _HomeTabState extends State<HomeTab> {
         ],
       ],
     );
+  }
+
+  void _showAccountSheet(
+    BuildContext context,
+    GVColors c,
+    GoldVaultState st, {
+    AccountItem? editing,
+  }) {
+    final nameCtrl = TextEditingController(text: editing?.name ?? '');
+    final balCtrl = TextEditingController(
+      text: editing != null
+          ? (editing.balance % 1 == 0
+                ? editing.balance.round().toString()
+                : editing.balance.toStringAsFixed(2))
+          : '',
+    );
+    final rateCtrl = TextEditingController(
+      text: editing?.annualRate != null && editing!.annualRate! > 0
+          ? (editing.annualRate! % 1 == 0
+                ? editing.annualRate!.round().toString()
+                : editing.annualRate!.toString())
+          : '',
+    );
+    var acctType = editing?.type ?? 'bank';
+    var currency = editing?.currency ?? 'COP';
+    var saving = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, bottom + 24),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: c.lineStrong,
+                        borderRadius: BorderRadius.circular(GVRadius.pill),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    editing == null ? 'Nueva cuenta o bolsillo' : 'Editar ${editing.name}',
+                    style: GVTxt.h3(c),
+                  ),
+                  const SizedBox(height: 14),
+                  GVTextField(
+                    controller: nameCtrl,
+                    hintText: 'Nombre (ej: Nu Bank, Bolsillo Viaje)',
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final (key, lbl) in const [
+                        ('bank', 'Banco'),
+                        ('savings', 'Ahorro'),
+                        ('pocket', 'Bolsillo'),
+                        ('wallet', 'Billetera'),
+                        ('cash', 'Efectivo'),
+                      ])
+                        ChoiceChip(
+                          label: Text(lbl),
+                          selected: acctType == key,
+                          onSelected: (_) => setSheetState(() => acctType = key),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  GVSegmentedControl<String>(
+                    value: currency,
+                    compact: true,
+                    items: const [('COP', 'COP'), ('USD', 'USD')],
+                    onChanged: (next) => setSheetState(() => currency = next),
+                  ),
+                  const SizedBox(height: 12),
+                  GVTextField(
+                    controller: balCtrl,
+                    hintText: 'Saldo actual (ej: 500000)',
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                  if (acctType == 'pocket' || acctType == 'savings') ...[
+                    const SizedBox(height: 12),
+                    GVTextField(
+                      controller: rateCtrl,
+                      hintText: 'Rendimiento % E.A. (opcional, ej: 11.5)',
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  GVPillButton(
+                    label: saving
+                        ? 'Guardando…'
+                        : (editing == null ? 'Crear cuenta' : 'Guardar cambios'),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final cleanName = nameCtrl.text.trim();
+                            if (cleanName.isEmpty) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(content: Text('Ingresa un nombre válido.')),
+                              );
+                              return;
+                            }
+                            final bal =
+                                double.tryParse(balCtrl.text.trim().replaceAll(',', '.')) ??
+                                (editing?.balance ?? 0.0);
+                            final rawRate = rateCtrl.text.trim();
+                            final rate = rawRate.isNotEmpty
+                                ? double.tryParse(rawRate.replaceAll(',', '.'))
+                                : null;
+                            setSheetState(() => saving = true);
+                            try {
+                              if (editing == null) {
+                                await st.createAccount(
+                                  name: cleanName,
+                                  type: acctType,
+                                  currency: currency,
+                                  balance: bal,
+                                  annualRate: (rate != null && rate >= 0 && rate <= 100)
+                                      ? rate
+                                      : null,
+                                );
+                              } else {
+                                await st.updateAccount(
+                                  accountId: editing.id,
+                                  name: cleanName,
+                                  type: acctType,
+                                  currency: currency,
+                                  balance: bal,
+                                  annualRate: (rate != null && rate >= 0 && rate <= 100)
+                                      ? rate
+                                      : null,
+                                  clearAnnualRate:
+                                      (acctType == 'pocket' || acctType == 'savings') &&
+                                      rawRate.isEmpty,
+                                );
+                              }
+                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            } catch (e) {
+                              setSheetState(() => saving = false);
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text('No se pudo guardar la cuenta: $e')),
+                                );
+                              }
+                            }
+                          },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      balCtrl.dispose();
+      rateCtrl.dispose();
+    });
   }
 
   void _showEditCardSheet(
