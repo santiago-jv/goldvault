@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
@@ -23,8 +22,6 @@ class SettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
-    final webhookUrl =
-        '${GoldVaultState.prodWebUrl}/api/bank?token=${Uri.encodeComponent(state.webhookToken)}';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
@@ -127,29 +124,24 @@ class SettingsTab extends StatelessWidget {
           ),
         ),
 
-        // 3. Bank Automation (concise per platform)
-        GVCard(
-          margin: const EdgeInsets.only(bottom: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              GVSectionHeader(
-                title: 'Bancos automáticos',
-                trailing: GVPillBadge(
-                  label: state.supportsBankNotifications ? 'Android' : 'Atajos iOS',
-                  color: state.supportsBankNotifications ? c.green : c.blue,
+        // 3. Bank Automation (native Android notification listener only)
+        if (state.supportsBankNotifications)
+          GVCard(
+            margin: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GVSectionHeader(
+                  title: 'Bancos automáticos',
+                  trailing: GVPillBadge(label: 'Android', color: c.green),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text('Compatible con Nequi, Nu, Lulo, ARQ y Morse.', style: GVTxt.sm(c)),
-              const SizedBox(height: 14),
-              if (state.supportsBankNotifications)
-                _buildAndroidNativePanel(c)
-              else
-                _buildShortcutsPanel(context, c, webhookUrl),
-            ],
+                const SizedBox(height: 6),
+                Text('Compatible con Nequi, Nu, Lulo, ARQ y Morse.', style: GVTxt.sm(c)),
+                const SizedBox(height: 14),
+                _buildAndroidNativePanel(c),
+              ],
+            ),
           ),
-        ),
 
         // 4. AI Agents (API Keys & MCP Docs)
         GVCard(
@@ -295,43 +287,6 @@ class SettingsTab extends StatelessWidget {
             compact: true,
             onPressed: () => state.openAndroidNotificationSettings(),
           ),
-      ],
-    );
-  }
-
-  Widget _buildShortcutsPanel(BuildContext context, GVColors c, String webhookUrl) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!state.isNativeIos) ...[
-          GVPillButton(
-            label: 'Descargar App Android (.APK)',
-            compact: true,
-            leading: Icon(Icons.android_rounded, color: c.ink, size: 17),
-            onPressed: () => openExternalLink(
-              context,
-              'https://github.com/santiago-jv/goldvault/releases/latest',
-              label: 'enlace de descarga',
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        Text(
-          'En iPhone (Atajos → Automatización de Wallet), usa tu enlace personal:',
-          style: GVTxt.xs(c),
-        ),
-        const SizedBox(height: 8),
-        GVPillButton(
-          label: 'Copiar enlace para Atajos iOS',
-          variant: GVPillButtonVariant.secondary,
-          compact: true,
-          leading: Icon(Icons.copy_rounded, color: c.txt, size: 15),
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: webhookUrl));
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('Enlace copiado al portapapeles')));
-          },
-        ),
       ],
     );
   }

@@ -409,7 +409,7 @@ void main() {
     },
   );
 
-  testWidgets('Native iOS Settings hides Android APK download and shows iOS Shortcuts', (
+  testWidgets('Native iOS Settings hides the broken iOS Shortcuts and Android automation panels', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -434,7 +434,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Descargar App Android (.APK)'), findsNothing);
-      expect(find.textContaining('En iPhone'), findsOneWidget);
+      expect(find.textContaining('En iPhone'), findsNothing);
+      expect(find.text('Bancos automáticos'), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
