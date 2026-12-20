@@ -28,6 +28,11 @@ jobs:
           channel: stable
           flutter-version: '3.47.8'
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - name: Install dependencies
         run: flutter pub get
       - name: Check code formatting (dart format)
@@ -54,8 +59,32 @@ jobs:
             echo "- **Node API lint**: \`server.mjs\` & \`api/bank.js\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  build:
-    name: Build Android & Web
+  build-web:
+    name: Build Web
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.8'
+          cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
+      - run: flutter pub get
+      - run: flutter build web --release --pwa-strategy=none
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GoldVault-Web
+          path: build/web
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android APK
     needs: validate
     runs-on: ubuntu-latest
     steps:
@@ -64,13 +93,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.47.8'
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - run: flutter pub get
-      - run: flutter build web --release --pwa-strategy=none
       - name: Prepare Android release keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -85,7 +119,12 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           REQUIRE_RELEASE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }}
-        run: flutter build apk --release --no-tree-shake-icons
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            flutter build apk --release --no-tree-shake-icons
+          else
+            flutter build apk --release --no-tree-shake-icons --target-platform android-arm64
+          fi
       - name: Verify Android APK signature
         env:
           REQUIRE_RELEASE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }}
@@ -106,14 +145,10 @@ jobs:
           name: GoldVault-Android
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GoldVault-Web
-          path: build/web
-          if-no-files-found: error
 
   build-ios:
     name: Build iOS (unsigned)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: macos-latest
     steps:
@@ -123,6 +158,11 @@ jobs:
           channel: stable
           flutter-version: '3.47.8'
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
       - name: Package unsigned iOS app
@@ -154,6 +194,7 @@ jobs:
 
   build-macos:
     name: Build macOS Desktop
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: macos-latest
     steps:
@@ -163,6 +204,11 @@ jobs:
           channel: stable
           flutter-version: '3.47.8'
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - run: flutter pub get
       - name: Build macOS release app
         run: flutter build macos --release
@@ -185,6 +231,7 @@ jobs:
 
   build-windows:
     name: Build Windows Desktop
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: windows-latest
     steps:
@@ -215,7 +262,7 @@ jobs:
 
   deploy-web:
     name: Deploy Web to Vercel
-    needs: build
+    needs: build-web
     runs-on: ubuntu-latest
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -286,7 +333,7 @@ jobs:
   release:
     name: Publish Multi-Platform Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, build-ios, build-macos, build-windows, deploy-web]
+    needs: [build-android, build-ios, build-macos, build-windows, deploy-web]
     runs-on: ubuntu-latest
     permissions:
       contents: write
