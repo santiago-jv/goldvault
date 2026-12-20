@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/enums.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
@@ -37,10 +38,10 @@ class SettingsTab extends StatelessWidget {
             children: [
               const GVSectionHeader(title: 'Apariencia'),
               const SizedBox(height: 12),
-              GVSegmentedControl<String>(
-                value: state.themePref,
-                items: const [('auto', 'Automático'), ('light', 'Claro'), ('dark', 'Oscuro')],
-                onChanged: state.setThemePref,
+              GVSegmentedControl<ThemePreference>(
+                value: ThemePreference.fromWire(state.themePref),
+                items: [for (final pref in ThemePreference.values) (pref, pref.labelEs)],
+                onChanged: (pref) => state.setThemePref(pref.wireValue),
               ),
             ],
           ),

@@ -28,8 +28,8 @@ List<TrendMonthData> buildCycleTrend(List<MovementModel> movements, String ym, i
   final first = cycleRangeForYm(keys.first, day).$1;
   final last = cycleRangeForYm(keys.last, day).$2;
   for (final m in movements) {
-    if (m.status != 'paid' ||
-        (m.type != 'income' && m.type != 'expense') ||
+    if (!m.statusEnum.isPaid ||
+        (m.typeEnum != MovementType.income && m.typeEnum != MovementType.expense) ||
         m.date.compareTo(first) < 0 ||
         m.date.compareTo(last) > 0) {
       continue;
@@ -43,7 +43,7 @@ List<TrendMonthData> buildCycleTrend(List<MovementModel> movements, String ym, i
         end.month -
         (date.day < day.clamp(1, 28) ? 1 : 0);
     if (index < 0 || index > 5) continue;
-    (m.type == 'income' ? income : expense)[index] += m.amount;
+    (m.typeEnum == MovementType.income ? income : expense)[index] += m.amount;
   }
   return List.generate(6, (i) => TrendMonthData(ym: keys[i], inc: income[i], exp: expense[i]));
 }

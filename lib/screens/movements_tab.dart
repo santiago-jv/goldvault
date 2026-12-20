@@ -39,16 +39,11 @@ class _MovementsTabState extends State<MovementsTab> {
       _searchIndex.clear();
     }
     var list = _sorted;
-    if (state.movFilter != 'all') {
-      list = list.where((x) {
-        if (state.movFilter == 'pending') {
-          return x.status == 'pending' || x.status == 'planned';
-        }
-        if (state.movFilter == 'other') {
-          return x.isSpecializedType;
-        }
-        return x.type == state.movFilter;
-      }).toList();
+    final activeFilter = MovementFilter.fromWire(state.movFilter);
+    if (activeFilter != MovementFilter.all) {
+      list = list
+          .where((x) => activeFilter.matchesTypeAndStatus(x.typeEnum, x.statusEnum))
+          .toList();
     }
     if (state.movQuery.trim().isNotEmpty) {
       final nq = normText(state.movQuery);
@@ -61,14 +56,7 @@ class _MovementsTabState extends State<MovementsTab> {
       }).toList();
     }
 
-    const filters = [
-      ('all', 'Todos'),
-      ('expense', 'Gastos'),
-      ('saving', 'Ahorros'),
-      ('income', 'Ingresos'),
-      ('pending', 'Pendientes'),
-      ('other', 'Pagos / Transf.'),
-    ];
+    const filters = MovementFilter.values;
 
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,9 +103,9 @@ class _MovementsTabState extends State<MovementsTab> {
           spacing: 8,
           runSpacing: 8,
           children: filters.map((f) {
-            final on = state.movFilter == f.$1;
+            final on = activeFilter == f;
             return GVSpringTap(
-              onTap: () => state.setMovFilter(f.$1),
+              onTap: () => state.setMovFilter(f.wireValue),
               pressedScale: 0.95,
               haptic: true,
               child: AnimatedContainer(
@@ -129,7 +117,7 @@ class _MovementsTabState extends State<MovementsTab> {
                   border: Border.all(color: on ? c.acc : c.line),
                 ),
                 child: Text(
-                  f.$2,
+                  f.labelEs,
                   style: GVTxt.xs(
                     c,
                     weight: on ? FontWeight.w700 : FontWeight.w500,

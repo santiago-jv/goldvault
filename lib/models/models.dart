@@ -2,6 +2,10 @@ import 'dart:math';
 
 import 'package:intl/intl.dart';
 
+import 'enums.dart';
+
+export 'enums.dart';
+
 const List<String> kMonthsEs = [
   'enero',
   'febrero',
@@ -40,7 +44,7 @@ String cycleMonth(DateTime date, int startDay) {
 /// COP uses whole pesos. Accept grouped amounts and both decimal separators for USD.
 double? parseLedgerAmount(String text, String currency) {
   final input = text.trim();
-  final usd = currency == 'USD';
+  final usd = CurrencyCode.fromWire(currency) == CurrencyCode.usd;
   if (RegExp(r'^\d{1,3}(\.\d{3})+(,\d{1,2})?$').hasMatch(input)) {
     if (!usd && input.contains(',')) return null;
     return double.tryParse(input.replaceAll('.', '').replaceAll(',', '.'));
@@ -65,7 +69,7 @@ String formatMoney(num val) {
 }
 
 String formatCurrency(num val, String currency) {
-  if (currency.toUpperCase() == 'USD') {
+  if (CurrencyCode.fromWire(currency) == CurrencyCode.usd) {
     final abs = val.abs();
     final sign = val < 0 ? '−' : '';
     final formatted = _usdFormatter.format(abs);
@@ -294,6 +298,9 @@ class AccountItem {
     this.balanceAsOf,
   });
 
+  AccountType get typeEnum => AccountType.fromWire(type);
+  CurrencyCode get currencyEnum => CurrencyCode.fromWire(currency);
+
   double? get estimatedMonthlyYield {
     final rate = annualRate;
     if (rate == null) return null;
@@ -374,6 +381,8 @@ class CreditCardItem {
     required this.currency,
   });
 
+  CurrencyCode get currencyEnum => CurrencyCode.fromWire(currency);
+
   factory CreditCardItem.fromJson(Map<String, dynamic> j) => CreditCardItem(
     id: (j['id'] ?? '').toString(),
     spaceId: (j['space_id'] ?? 'space_main').toString(),
@@ -441,6 +450,8 @@ class LoanItem {
     this.nextDueDate,
     this.notes,
   });
+
+  CurrencyCode get currencyEnum => CurrencyCode.fromWire(currency);
 
   factory LoanItem.fromJson(Map<String, dynamic> j) => LoanItem(
     id: (j['id'] ?? '').toString(),
@@ -739,11 +750,11 @@ class MovementModel {
   String? autoRaw;
   bool autoReviewed;
 
-  bool get isSpecializedType =>
-      type == 'transfer' ||
-      type == 'adjustment' ||
-      type == 'card_payment' ||
-      type == 'loan_payment';
+  MovementType get typeEnum => MovementType.fromWire(type);
+  MovementStatus get statusEnum => MovementStatus.fromWire(status);
+  PaymentMethod get paymentMethodEnum => PaymentMethod.fromWire(paymentMethod);
+
+  bool get isSpecializedType => typeEnum.isSpecialized;
 
   MovementModel({
     required this.id,

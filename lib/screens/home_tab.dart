@@ -6,6 +6,7 @@ import '../theme/gold_theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/gv_components.dart';
 import '../widgets/gv_motion.dart';
+import 'ledger_sheets.dart';
 import 'space_modals.dart';
 
 class HomeTab extends StatefulWidget {
@@ -29,12 +30,12 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  String _summaryTab = 'categories'; // 'categories' | 'trend' | 'accounts'
+  SummaryTab _summaryTab = SummaryTab.categories;
   final _summaryKey = GlobalKey();
   final _debtKey = GlobalKey();
 
   void _jumpToAccounts({bool focusDebt = false}) {
-    setState(() => _summaryTab = 'accounts');
+    setState(() => _summaryTab = SummaryTab.accounts);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = (focusDebt ? _debtKey.currentContext : null) ?? _summaryKey.currentContext;
       if (ctx != null) {
@@ -60,19 +61,19 @@ class _HomeTabState extends State<HomeTab> {
     final byCat = <String, int>{};
     final byAcct = <String, int>{};
     for (final m in st.monthMovements) {
-      if (m.status != 'paid') continue;
+      if (!m.statusEnum.isPaid) continue;
       final position = recent.indexWhere((other) => other.date.compareTo(m.date) < 0);
       if (position >= 0 || recent.length < 4) {
         recent.insert(position < 0 ? recent.length : position, m);
         if (recent.length > 4) recent.removeLast();
       }
-      if (m.type == 'expense' && _summaryTab == 'categories') {
+      if (m.typeEnum == MovementType.expense && _summaryTab == SummaryTab.categories) {
         final cat = m.category ?? 'Otros';
         byCat[cat] = (byCat[cat] ?? 0) + m.amount;
       }
-      if (_summaryTab == 'accounts' &&
-          (m.type == 'expense' || m.type == 'saving') &&
-          m.paymentMethod == 'account') {
+      if (_summaryTab == SummaryTab.accounts &&
+          (m.typeEnum == MovementType.expense || m.typeEnum == MovementType.saving) &&
+          m.paymentMethodEnum == PaymentMethod.account) {
         final acc = m.account ?? '—';
         byAcct[acc] = (byAcct[acc] ?? 0) + m.amount;
       }
@@ -256,13 +257,9 @@ class _HomeTabState extends State<HomeTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        GVSegmentedControl<String>(
+                        GVSegmentedControl<SummaryTab>(
                           value: _summaryTab,
-                          items: const [
-                            ('categories', 'Categorías'),
-                            ('trend', 'Tendencia'),
-                            ('accounts', 'Cuentas'),
-                          ],
+                          items: [for (final tab in SummaryTab.values) (tab, tab.labelEs)],
                           onChanged: (next) => setState(() => _summaryTab = next),
                         ),
                         const SizedBox(height: 16),
@@ -289,16 +286,22 @@ class _HomeTabState extends State<HomeTab> {
                               ),
                             ),
                             child: KeyedSubtree(
-                              key: ValueKey<String>('$_summaryTab-${st.ym}'),
-                              child: _summaryTab == 'categories'
-                                  ? _buildCategoriesView(c, st, byCat, catEntries, maxCat)
-                                  : _summaryTab == 'trend'
-                                  ? TrendChartWidget(
-                                      spaceMovements: st.spaceMovements,
-                                      currentYm: st.ym,
-                                      cycleStartDay: st.curSpace.cycleStartDay,
-                                    )
-                                  : _buildAccountsView(c, st, byAcct),
+                              key: ValueKey<String>('${_summaryTab.wireValue}-${st.ym}'),
+                              child: switch (_summaryTab) {
+                                SummaryTab.categories => _buildCategoriesView(
+                                  c,
+                                  st,
+                                  byCat,
+                                  catEntries,
+                                  maxCat,
+                                ),
+                                SummaryTab.trend => TrendChartWidget(
+                                  spaceMovements: st.spaceMovements,
+                                  currentYm: st.ym,
+                                  cycleStartDay: st.curSpace.cycleStartDay,
+                                ),
+                                SummaryTab.accounts => _buildAccountsView(c, st, byAcct),
+                              },
                             ),
                           ),
                         ),
@@ -332,90 +335,6 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  void _showBreakdown(BuildContext context, GoldVaultState st) {
-    final c = GVColors.of(context);
-    final lines = [
-      ('Ingresos recibidos', st.monthIncome),
-      ('Ingresos por recibir', st.pendingIncomeTotal),
-      ('Gastos pagados', -st.monthExpense),
-      ('Ahorro realizado', -st.monthSaving),
-      ('Pagos de deuda', -st.monthDebtPayments),
-      ('Cuotas programadas', -st.scheduledLoanPaymentsTotal),
-      ('Gastos y ahorros pendientes', -st.pendingExpenseTotal),
-    ];
-    final total = st.monthProjectedFreeCash;
-    final range = cycleRangeLabel(st.cycleFrom, st.cycleTo);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: c.card,
-      showDragHandle: true,
-      constraints: const BoxConstraints(maxWidth: 520),
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 0, 22, 26),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Cómo se calcula', style: GVTxt.h2(c)),
-              const SizedBox(height: 4),
-              Text('$range · COP', style: GVTxt.sm(c, color: c.mut)),
-              const SizedBox(height: 18),
-              for (final (label, amount) in lines)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(label, style: GVTxt.sm(c))),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              formatMoney(amount),
-                              style: GVTxt.body(
-                                c,
-                                weight: FontWeight.w600,
-                                tabular: true,
-                                color: amount > 0 ? c.green : c.txt,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Divider(height: 28, color: c.lineStrong),
-              Text('Libre al cierre', style: GVTxt.sm(c, color: c.mut)),
-              FittedBox(
-                alignment: Alignment.centerLeft,
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  formatMoney(total),
-                  style: GVTxt.display(c, color: total < 0 ? c.red : c.txt),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Esta proyección excluye el saldo anterior y las transferencias entre tus cuentas.',
-                style: GVTxt.sm(c, color: c.mut),
-              ),
-              const SizedBox(height: 20),
-              GVPillButton(label: 'Entendido', onPressed: () => Navigator.pop(sheet)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   /// Open, calm balance hero with smoothly rolling currency figures and tactile pills.
   Widget _buildCalmHero(BuildContext context, GVColors c, GoldVaultState st) {
     return GVFadeSlideIn(
@@ -427,7 +346,7 @@ class _HomeTabState extends State<HomeTab> {
             message: 'Ver cálculo',
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: () => _showBreakdown(context, st),
+              onTap: () => showCycleBreakdownSheet(context, st),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
@@ -1061,28 +980,13 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  String _accountTypeLabel(AccountItem acct) {
-    switch (acct.type) {
-      case 'pocket':
-        return 'Bolsillo';
-      case 'savings':
-        return 'Ahorro';
-      case 'wallet':
-        return 'Billetera';
-      case 'cash':
-        return 'Efectivo';
-    }
-    final lower = acct.name.toLowerCase();
-    if (lower.contains('bolsillo') || lower.contains('boveda') || lower.contains('bóveda')) {
-      return 'Bolsillo';
-    }
-    if (lower.contains('efectivo') || lower.contains('cash')) return 'Efectivo';
-    if (lower.contains('nequi') || lower.contains('daviplata') || lower.contains('dale')) {
-      return 'Billetera';
-    }
-    if (lower.contains('cajita') || lower.contains('ahorro')) return 'Ahorro';
-    return 'Banco';
+  AccountType _resolvedAccountType(AccountItem acct) {
+    final parsed = acct.typeEnum;
+    if (parsed != AccountType.bank) return parsed;
+    return AccountType.inferFromName(acct.name);
   }
+
+  String _accountTypeLabel(AccountItem acct) => _resolvedAccountType(acct).labelEs;
 
   String _formatAnnualRate(double? rate) {
     if (rate == null || rate <= 0) return '';
@@ -1092,33 +996,22 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   IconData _accountTypeIcon(AccountItem acct) {
-    switch (_accountTypeLabel(acct)) {
-      case 'Bolsillo':
-        return Icons.lock_outline_rounded;
-      case 'Ahorro':
-        return Icons.savings_rounded;
-      case 'Efectivo':
-        return Icons.payments_rounded;
-      case 'Billetera':
-        return Icons.account_balance_wallet_rounded;
-      default:
-        return Icons.account_balance_rounded;
-    }
+    return switch (_resolvedAccountType(acct)) {
+      AccountType.pocket => Icons.lock_outline_rounded,
+      AccountType.savings => Icons.savings_rounded,
+      AccountType.cash => Icons.payments_rounded,
+      AccountType.wallet => Icons.account_balance_wallet_rounded,
+      AccountType.bank => Icons.account_balance_rounded,
+    };
   }
 
   Color _accountTypeColor(AccountItem acct, GVColors c) {
-    switch (_accountTypeLabel(acct)) {
-      case 'Bolsillo':
-        return c.green;
-      case 'Ahorro':
-        return c.green;
-      case 'Efectivo':
-        return c.amber;
-      case 'Billetera':
-        return c.blue;
-      default:
-        return c.acc;
-    }
+    return switch (_resolvedAccountType(acct)) {
+      AccountType.pocket || AccountType.savings => c.green,
+      AccountType.cash => c.amber,
+      AccountType.wallet => c.blue,
+      AccountType.bank => c.acc,
+    };
   }
 
   Widget _buildActiveAccountRow(GVColors c, GoldVaultState st, AccountItem acct) {
@@ -1127,7 +1020,7 @@ class _HomeTabState extends State<HomeTab> {
     final metaLabel = rateLabel.isNotEmpty ? '$typeLabel · $rateLabel' : typeLabel;
     final tint = _accountTypeColor(acct, c);
     return InkWell(
-      onTap: () => _showAccountSheet(context, c, st, editing: acct),
+      onTap: () => showAccountEditorSheet(context, c, st, editing: acct),
       borderRadius: BorderRadius.circular(GVRadius.control),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1173,7 +1066,7 @@ class _HomeTabState extends State<HomeTab> {
                   formatCurrency(acct.balance, acct.currency),
                   style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
                 ),
-                if (acct.currency == 'USD') ...[
+                if (acct.currencyEnum == CurrencyCode.usd) ...[
                   const SizedBox(height: 2),
                   Text(
                     '≈ ${formatMoney(acct.balance * st.fxRate)} COP',
@@ -1191,7 +1084,7 @@ class _HomeTabState extends State<HomeTab> {
   Widget _buildActiveAccountCard(GVColors c, GoldVaultState st, AccountItem acct) {
     final rateLabel = _formatAnnualRate(acct.annualRate);
     return InkWell(
-      onTap: () => _showAccountSheet(context, c, st, editing: acct),
+      onTap: () => showAccountEditorSheet(context, c, st, editing: acct),
       borderRadius: BorderRadius.circular(GVRadius.control),
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -1238,7 +1131,7 @@ class _HomeTabState extends State<HomeTab> {
                     style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
                   ),
                 ),
-                if (acct.currency == 'USD') ...[
+                if (acct.currencyEnum == CurrencyCode.usd) ...[
                   const SizedBox(height: 2),
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -1306,7 +1199,8 @@ class _HomeTabState extends State<HomeTab> {
       );
     }
 
-    double copBalance(AccountItem a) => a.currency == 'USD' ? a.balance * st.fxRate : a.balance;
+    double copBalance(AccountItem a) =>
+        a.currencyEnum == CurrencyCode.usd ? a.balance * st.fxRate : a.balance;
     final sortedAccounts = List<AccountItem>.from(st.spaceAccounts)
       ..sort((a, b) {
         final cmp = copBalance(b).compareTo(copBalance(a));
@@ -1350,7 +1244,7 @@ class _HomeTabState extends State<HomeTab> {
               ),
               const SizedBox(width: 6),
               InkWell(
-                onTap: () => _showAccountSheet(context, c, st),
+                onTap: () => showAccountEditorSheet(context, c, st),
                 borderRadius: BorderRadius.circular(GVRadius.pill),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1403,7 +1297,7 @@ class _HomeTabState extends State<HomeTab> {
               runSpacing: 8,
               children: zeroAccounts.map((acct) {
                 return InkWell(
-                  onTap: () => _showAccountSheet(context, c, st, editing: acct),
+                  onTap: () => showAccountEditorSheet(context, c, st, editing: acct),
                   borderRadius: BorderRadius.circular(GVRadius.control),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -1486,7 +1380,7 @@ class _HomeTabState extends State<HomeTab> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: InkWell(
-                onTap: () => _showEditCardSheet(context, c, st, card),
+                onTap: () => showEditCardSheet(context, c, st, card),
                 borderRadius: BorderRadius.circular(GVRadius.control),
                 child: Container(
                   padding: const EdgeInsets.all(14),
@@ -1627,7 +1521,7 @@ class _HomeTabState extends State<HomeTab> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: InkWell(
-                onTap: () => _showEditLoanSheet(context, c, st, loan),
+                onTap: () => showEditLoanSheet(context, c, st, loan),
                 borderRadius: BorderRadius.circular(GVRadius.control),
                 child: Container(
                   padding: const EdgeInsets.all(14),
@@ -1694,505 +1588,5 @@ class _HomeTabState extends State<HomeTab> {
         ],
       ],
     );
-  }
-
-  void _showAccountSheet(
-    BuildContext context,
-    GVColors c,
-    GoldVaultState st, {
-    AccountItem? editing,
-  }) {
-    final nameCtrl = TextEditingController(text: editing?.name ?? '');
-    final balCtrl = TextEditingController(
-      text: editing != null
-          ? (editing.balance % 1 == 0
-                ? editing.balance.round().toString()
-                : editing.balance.toStringAsFixed(2))
-          : '',
-    );
-    final rateCtrl = TextEditingController(
-      text: editing?.annualRate != null && editing!.annualRate! > 0
-          ? (editing.annualRate! % 1 == 0
-                ? editing.annualRate!.round().toString()
-                : editing.annualRate!.toString())
-          : '',
-    );
-    var acctType = editing?.type ?? 'bank';
-    var currency = editing?.currency ?? 'COP';
-    var saving = false;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
-          return Container(
-            padding: EdgeInsets.fromLTRB(20, 14, 20, bottom + 24),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(top: BorderSide(color: c.line)),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: c.lineStrong,
-                        borderRadius: BorderRadius.circular(GVRadius.pill),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    editing == null ? 'Nueva cuenta o bolsillo' : 'Editar ${editing.name}',
-                    style: GVTxt.h3(c),
-                  ),
-                  const SizedBox(height: 14),
-                  GVTextField(
-                    controller: nameCtrl,
-                    hintText: 'Nombre (ej: Nu Bank, Bolsillo Viaje)',
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final (key, lbl) in const [
-                        ('bank', 'Banco'),
-                        ('savings', 'Ahorro'),
-                        ('pocket', 'Bolsillo'),
-                        ('wallet', 'Billetera'),
-                        ('cash', 'Efectivo'),
-                      ])
-                        ChoiceChip(
-                          label: Text(lbl),
-                          selected: acctType == key,
-                          onSelected: (_) => setSheetState(() => acctType = key),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  GVSegmentedControl<String>(
-                    value: currency,
-                    compact: true,
-                    items: const [('COP', 'COP'), ('USD', 'USD')],
-                    onChanged: (next) => setSheetState(() => currency = next),
-                  ),
-                  const SizedBox(height: 12),
-                  GVTextField(
-                    controller: balCtrl,
-                    hintText: 'Saldo actual (ej: 500000)',
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  ),
-                  if (acctType == 'pocket' || acctType == 'savings') ...[
-                    const SizedBox(height: 12),
-                    GVTextField(
-                      controller: rateCtrl,
-                      hintText: 'Rendimiento % E.A. (opcional, ej: 11.5)',
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  GVPillButton(
-                    label: saving
-                        ? 'Guardando…'
-                        : (editing == null ? 'Crear cuenta' : 'Guardar cambios'),
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            final cleanName = nameCtrl.text.trim();
-                            if (cleanName.isEmpty) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(content: Text('Ingresa un nombre válido.')),
-                              );
-                              return;
-                            }
-                            final bal =
-                                double.tryParse(balCtrl.text.trim().replaceAll(',', '.')) ??
-                                (editing?.balance ?? 0.0);
-                            final rawRate = rateCtrl.text.trim();
-                            final rate = rawRate.isNotEmpty
-                                ? double.tryParse(rawRate.replaceAll(',', '.'))
-                                : null;
-                            setSheetState(() => saving = true);
-                            try {
-                              if (editing == null) {
-                                await st.createAccount(
-                                  name: cleanName,
-                                  type: acctType,
-                                  currency: currency,
-                                  balance: bal,
-                                  annualRate: (rate != null && rate >= 0 && rate <= 100)
-                                      ? rate
-                                      : null,
-                                );
-                              } else {
-                                await st.updateAccount(
-                                  accountId: editing.id,
-                                  name: cleanName,
-                                  type: acctType,
-                                  currency: currency,
-                                  balance: bal,
-                                  annualRate: (rate != null && rate >= 0 && rate <= 100)
-                                      ? rate
-                                      : null,
-                                  clearAnnualRate:
-                                      (acctType == 'pocket' || acctType == 'savings') &&
-                                      rawRate.isEmpty,
-                                );
-                              }
-                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                            } catch (e) {
-                              setSheetState(() => saving = false);
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text('No se pudo guardar la cuenta: $e')),
-                                );
-                              }
-                            }
-                          },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      balCtrl.dispose();
-      rateCtrl.dispose();
-    });
-  }
-
-  void _showEditLoanSheet(BuildContext context, GVColors c, GoldVaultState st, LoanItem loan) {
-    final balanceCtrl = TextEditingController(
-      text: loan.balance > 0 ? loan.balance.round().toString() : '',
-    );
-    final cuotaCtrl = TextEditingController(
-      text: loan.cuota != null && loan.cuota! > 0 ? loan.cuota!.round().toString() : '',
-    );
-    final termCtrl = TextEditingController(text: loan.termMonths?.toString() ?? '');
-    final rateCtrl = TextEditingController(
-      text: loan.annualRate != null && loan.annualRate! > 0
-          ? (loan.annualRate! % 1 == 0
-                ? loan.annualRate!.round().toString()
-                : loan.annualRate!.toString())
-          : '',
-    );
-    final dayCtrl = TextEditingController(text: loan.paymentDay?.toString() ?? '');
-    final accountCtrl = TextEditingController(text: loan.account ?? '');
-    var saving = false;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
-          return Container(
-            padding: EdgeInsets.fromLTRB(20, 14, 20, bottom + 24),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(top: BorderSide(color: c.line)),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: c.lineStrong,
-                        borderRadius: BorderRadius.circular(GVRadius.pill),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text('Configurar ${loan.name}', style: GVTxt.h3(c)),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Capital inicial: ${formatCurrency(loan.principal, loan.currency)}',
-                    style: GVTxt.xs(c),
-                  ),
-                  const SizedBox(height: 14),
-                  GVTextField(
-                    controller: balanceCtrl,
-                    hintText: 'Saldo pendiente (ej: 9500000)',
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GVTextField(
-                          controller: cuotaCtrl,
-                          hintText: 'Cuota mensual',
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: GVTextField(
-                          controller: termCtrl,
-                          hintText: 'Plazo (meses)',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GVTextField(
-                          controller: rateCtrl,
-                          hintText: 'Tasa E.A. % (ej: 28.5)',
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: GVTextField(
-                          controller: dayCtrl,
-                          hintText: 'Día pago (1-31)',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  GVTextField(
-                    controller: accountCtrl,
-                    hintText: 'Cuenta de pago (opcional, ej: Nu Bank)',
-                  ),
-                  const SizedBox(height: 18),
-                  GVPillButton(
-                    label: saving ? 'Guardando…' : 'Guardar préstamo',
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            final bal = double.tryParse(
-                              balanceCtrl.text.trim().replaceAll(',', '.'),
-                            );
-                            final cuota = double.tryParse(
-                              cuotaCtrl.text.trim().replaceAll(',', '.'),
-                            );
-                            final term = int.tryParse(termCtrl.text.trim());
-                            final rate = double.tryParse(rateCtrl.text.trim().replaceAll(',', '.'));
-                            final day = int.tryParse(dayCtrl.text.trim());
-                            final acct = accountCtrl.text.trim();
-                            if (bal == null &&
-                                cuota == null &&
-                                term == null &&
-                                rate == null &&
-                                day == null &&
-                                acct.isEmpty) {
-                              Navigator.pop(sheetCtx);
-                              return;
-                            }
-                            setSheetState(() => saving = true);
-                            try {
-                              await st.updateLoan(
-                                loanId: loan.id,
-                                balance: bal,
-                                cuota: (cuota != null && cuota > 0) ? cuota : null,
-                                termMonths: (term != null && term >= 1 && term <= 480)
-                                    ? term
-                                    : null,
-                                annualRate: (rate != null && rate >= 0 && rate <= 200)
-                                    ? rate
-                                    : null,
-                                paymentDay: (day != null && day >= 1 && day <= 31) ? day : null,
-                                account: acct.isNotEmpty ? acct : null,
-                              );
-                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                            } catch (e) {
-                              setSheetState(() => saving = false);
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text('No se pudo actualizar el préstamo: $e')),
-                                );
-                              }
-                            }
-                          },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() {
-      balanceCtrl.dispose();
-      cuotaCtrl.dispose();
-      termCtrl.dispose();
-      rateCtrl.dispose();
-      dayCtrl.dispose();
-      accountCtrl.dispose();
-    });
-  }
-
-  void _showEditCardSheet(
-    BuildContext context,
-    GVColors c,
-    GoldVaultState st,
-    CreditCardItem card,
-  ) {
-    final limitCtrl = TextEditingController(
-      text: card.limit > 0 ? card.limit.round().toString() : '',
-    );
-    final cutCtrl = TextEditingController(text: card.cutDay?.toString() ?? '');
-    final dueCtrl = TextEditingController(text: card.dueDay?.toString() ?? '');
-    final minCtrl = TextEditingController(
-      text: card.minimumPayment > 0 ? card.minimumPayment.round().toString() : '',
-    );
-    final rateCtrl = TextEditingController(
-      text: card.annualRate != null && card.annualRate! > 0
-          ? (card.annualRate! % 1 == 0
-                ? card.annualRate!.round().toString()
-                : card.annualRate!.toString())
-          : '',
-    );
-    var saving = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
-          return Container(
-            padding: EdgeInsets.fromLTRB(20, 14, 20, bottom + 24),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(top: BorderSide(color: c.line)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: c.lineStrong,
-                      borderRadius: BorderRadius.circular(GVRadius.pill),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text('Configurar ${card.name}', style: GVTxt.h3(c)),
-                const SizedBox(height: 4),
-                Text(
-                  'Deuda actual: ${formatCurrency(card.currentBalance, card.currency)}',
-                  style: GVTxt.xs(c),
-                ),
-                const SizedBox(height: 14),
-                GVTextField(
-                  controller: limitCtrl,
-                  hintText: 'Cupo total (ej: 4000000)',
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GVTextField(
-                        controller: cutCtrl,
-                        hintText: 'Día corte (1-31)',
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GVTextField(
-                        controller: dueCtrl,
-                        hintText: 'Día pago (1-31)',
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                GVTextField(
-                  controller: minCtrl,
-                  hintText: 'Pago mínimo del extracto (opcional)',
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 10),
-                GVTextField(
-                  controller: rateCtrl,
-                  hintText: 'Tasa E.A. % (opcional, ej: 27.5)',
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                ),
-                const SizedBox(height: 18),
-                GVPillButton(
-                  label: saving ? 'Guardando…' : 'Guardar tarjeta',
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final lim = double.tryParse(limitCtrl.text.trim());
-                          final cut = int.tryParse(cutCtrl.text.trim());
-                          final due = int.tryParse(dueCtrl.text.trim());
-                          final minPay = double.tryParse(minCtrl.text.trim());
-                          final rate = double.tryParse(rateCtrl.text.trim().replaceAll(',', '.'));
-                          if (lim == null &&
-                              cut == null &&
-                              due == null &&
-                              minPay == null &&
-                              rate == null) {
-                            Navigator.pop(sheetCtx);
-                            return;
-                          }
-                          setSheetState(() => saving = true);
-                          try {
-                            await st.updateCreditCard(
-                              cardId: card.id,
-                              limit: lim,
-                              cutDay: (cut != null && cut >= 1 && cut <= 31) ? cut : null,
-                              dueDay: (due != null && due >= 1 && due <= 31) ? due : null,
-                              minimumPayment: minPay,
-                              annualRate: (rate != null && rate >= 0 && rate <= 200) ? rate : null,
-                            );
-                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                          } catch (e) {
-                            setSheetState(() => saving = false);
-                            if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text('No se pudo actualizar la tarjeta: $e')),
-                              );
-                            }
-                          }
-                        },
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() {
-      limitCtrl.dispose();
-      cutCtrl.dispose();
-      dueCtrl.dispose();
-      minCtrl.dispose();
-      rateCtrl.dispose();
-    });
   }
 }
