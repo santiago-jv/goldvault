@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
+import 'space_modals.dart';
 
 /// Displays the cycle free-cash projection breakdown modal sheet.
 void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
@@ -82,7 +83,24 @@ void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
               style: GVTxt.sm(c, color: c.mut),
             ),
             const SizedBox(height: 20),
-            GVPillButton(label: 'Entendido', onPressed: () => Navigator.pop(sheet)),
+            Row(
+              children: [
+                Expanded(
+                  child: GVPillButton(
+                    label: 'Cambiar ciclo',
+                    variant: GVPillButtonVariant.secondary,
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      showCycleStartDaySheet(context, st);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GVPillButton(label: 'Entendido', onPressed: () => Navigator.pop(sheet)),
+                ),
+              ],
+            ),
           ],
         ),
       ),

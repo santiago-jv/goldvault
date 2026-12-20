@@ -141,6 +141,120 @@ void showSpacesSheet(BuildContext context, GoldVaultState state) {
   ).whenComplete(nameCtrl.dispose);
 }
 
+/// Displays an Apple-style bottom sheet to choose the space's financial cycle start day (1–28).
+void showCycleStartDaySheet(BuildContext context, GoldVaultState state) {
+  final c = GVColors.of(context);
+  var selectedDay = state.curSpace.cycleStartDay.clamp(1, 28);
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: c.card,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 520),
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModal) {
+        final previewYm = cycleMonth(DateTime.now(), selectedDay);
+        final (from, to) = cycleRangeForYm(previewYm, selectedDay);
+        final previewRange = cycleRangeLabel(from, to);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Ciclo del mes', style: GVTxt.h2(c)),
+                const SizedBox(height: 4),
+                Text(
+                  'Elige el día en que inicia tu ciclo financiero (por ejemplo, tu día de pago).',
+                  style: GVTxt.sm(c, color: c.mut),
+                ),
+                const SizedBox(height: 16),
+                GVCard(
+                  radius: GVRadius.control,
+                  color: c.card2,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      Icon(Icons.date_range_rounded, size: 18, color: c.acc),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedDay == 1
+                                  ? 'Mes calendario (día 1)'
+                                  : 'Inicia el día $selectedDay de cada mes',
+                              style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                            ),
+                            const SizedBox(height: 2),
+                            Text('Ciclo actual: $previewRange', style: GVTxt.xs(c, color: c.mut)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: 28,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 7,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.15,
+                  ),
+                  itemBuilder: (_, index) {
+                    final day = index + 1;
+                    final isSelected = day == selectedDay;
+                    return Material(
+                      color: isSelected ? c.acc : c.card2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(color: isSelected ? c.acc : c.line),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setModal(() => selectedDay = day),
+                        child: Center(
+                          child: Text(
+                            '$day',
+                            style: GVTxt.sm(
+                              c,
+                              weight: FontWeight.w600,
+                              color: isSelected ? c.ink : c.txt,
+                              tabular: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 18),
+                GVPillButton(
+                  label: 'Guardar ciclo',
+                  onPressed: () {
+                    state.setCycleStartDay(selectedDay);
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
 /// Displays an Apple-style bottom sheet to customize categories and accounts in the active space.
 void showCustomizeSpaceSheet(BuildContext context, GoldVaultState state) {
   final c = GVColors.of(context);
@@ -175,6 +289,36 @@ void showCustomizeSpaceSheet(BuildContext context, GoldVaultState state) {
               ),
               Text('Personalizar — ${state.curSpace.name}', style: GVTxt.h2(c)),
               const SizedBox(height: 16),
+              Text(
+                'CICLO DEL MES',
+                style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
+              ),
+              const SizedBox(height: 8),
+              GVCard(
+                radius: GVRadius.control,
+                color: c.card2,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showCycleStartDaySheet(context, state);
+                },
+                child: Row(
+                  children: [
+                    Icon(Icons.calendar_today_outlined, size: 17, color: c.mut),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        state.usesCustomCycle
+                            ? 'Día ${state.curSpace.cycleStartDay} (${cycleRangeLabel(state.cycleFrom, state.cycleTo)})'
+                            : 'Mes calendario (día 1)',
+                        style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: c.mut),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
               Text(
                 'CATEGORÍAS',
                 style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),

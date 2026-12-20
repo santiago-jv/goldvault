@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../models/enums.dart';
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
@@ -196,6 +196,38 @@ class SettingsTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const GVSectionHeader(title: 'Espacio y categorías'),
+              const SizedBox(height: 12),
+              GVCard(
+                radius: GVRadius.control,
+                color: c.card2,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                onTap: () => showCycleStartDaySheet(context, state),
+                child: Row(
+                  children: [
+                    Icon(Icons.calendar_today_outlined, size: 17, color: c.mut),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Ciclo del mes',
+                            style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            state.usesCustomCycle
+                                ? 'Inicia el día ${state.curSpace.cycleStartDay} (${cycleRangeLabel(state.cycleFrom, state.cycleTo)})'
+                                : 'Mes calendario (día 1)',
+                            style: GVTxt.xs(c, color: c.mut),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: c.mut),
+                  ],
+                ),
+              ),
               const SizedBox(height: 12),
               Row(
                 children: [

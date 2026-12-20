@@ -1221,6 +1221,16 @@ class GoldVaultState extends ChangeNotifier {
     if (session != null) await pushProfile();
   }
 
+  Future<void> setCycleStartDay(int day) async {
+    final normalized = day.clamp(1, 28);
+    final sp = curSpace;
+    if (sp.cycleStartDay == normalized) return;
+    sp.cycleStartDay = normalized;
+    spaces[sp.id] = sp;
+    _selectedYm = null;
+    await pushSpace(sp);
+  }
+
   Future<void> pushSpace(SpaceModel sp) async {
     notifyListeners();
     final cache = _saveLocalCache();

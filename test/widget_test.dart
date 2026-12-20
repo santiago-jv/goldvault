@@ -356,4 +356,60 @@ void main() {
     expect(find.text('Movimientos'), findsOneWidget);
     expect(st.movFilter, MovementFilter.saving.wireValue);
   });
+
+  testWidgets('Cycle start day can be configured from Home breakdown sheet and Settings', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final st = GoldVaultState();
+    final sp = SpaceModel.fromTemplate('complete', first: true);
+    st.spaces[sp.id] = sp;
+    addTearDown(st.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GoldTheme.build(Brightness.dark),
+        home: GoldVaultShell(state: st),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Open breakdown sheet from Home hero and tap "Cambiar ciclo"
+    await tester.tap(find.text('Libre este mes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cambiar ciclo'), findsOneWidget);
+    await tester.tap(find.text('Cambiar ciclo'));
+    await tester.pumpAndSettle();
+
+    // Pick day 10 and save
+    await tester.tap(find.text('10').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar ciclo'));
+    await tester.pumpAndSettle();
+
+    expect(st.curSpace.cycleStartDay, 10);
+    expect(st.usesCustomCycle, isTrue);
+
+    // Verify Settings displays the configured cycle and allows resetting to day 1
+    await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Ciclo del mes'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ciclo del mes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar ciclo'));
+    await tester.pumpAndSettle();
+
+    expect(st.curSpace.cycleStartDay, 1);
+    expect(st.usesCustomCycle, isFalse);
+  });
 }
