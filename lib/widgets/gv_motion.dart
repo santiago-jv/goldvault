@@ -107,7 +107,7 @@ class _GVSpringTapState extends State<GVSpringTap> with SingleTickerProviderStat
       onPointerCancel: active ? (_) => _releaseSpring(reduceMotion) : null,
       child: widget.onTap != null
           ? GestureDetector(
-              behavior: HitTestBehavior.translucent,
+              behavior: HitTestBehavior.opaque,
               onTap: () {
                 if (widget.haptic) HapticFeedback.selectionClick();
                 widget.onTap?.call();

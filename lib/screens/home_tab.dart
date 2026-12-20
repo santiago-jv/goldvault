@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -528,17 +527,16 @@ class _HomeTabState extends State<HomeTab> {
     }
 
     return Expanded(
-      child: GVSpringTap(
-        pressedScale: 0.96,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onTap();
-            },
-            child: content,
+      child: Semantics(
+        button: true,
+        label: 'Ver $label',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GVSpringTap(
+            onTap: onTap,
+            pressedScale: 0.96,
+            haptic: true,
+            child: ColoredBox(color: Colors.transparent, child: content),
           ),
         ),
       ),
