@@ -12,6 +12,8 @@ trigger: always_on
    - Always sign commits (`git commit -S -m "..."`) and annotated release tags (`git tag -s vX.Y.Z -m "..."`).
    - NEVER pass `--no-gpg-sign` or disable `commit.gpgsign`.
    - Always verify `Good "git" signature` via `git log -1 --show-signature`.
+   - Always append the Gemini co-author trailer (separated by a blank line) so GitHub renders the official Gemini icon:
+     `Co-authored-by: Gemini (Antigravity) <176961590+gemini-code-assist[bot]@users.noreply.github.com>`
 
 3. **Untracked Artifact Hygiene**:
    - NEVER stage or commit `build/`, `marketing/`, or `pubspec.lock`.
