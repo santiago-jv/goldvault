@@ -252,38 +252,38 @@ class GoldVaultState extends ChangeNotifier {
   List<MovementModel> get activeMonthMovements {
     _ensureCacheValid();
     return _activeMonthMovementsCache ??= monthMovements
-        .where((m) => m.status != 'cancelled')
+        .where((m) => m.statusEnum.isActive)
         .toList();
   }
 
   int get monthIncome => activeMonthMovements
-      .where((m) => m.type == 'income' && m.status == 'paid')
+      .where((m) => m.typeEnum == MovementType.income && m.statusEnum.isPaid)
       .fold(0, (a, x) => a + x.amount);
 
   List<MovementModel> get pendingIncomeMovements => activeMonthMovements
-      .where((m) => m.type == 'income' && (m.status == 'pending' || m.status == 'planned'))
+      .where((m) => m.typeEnum == MovementType.income && m.statusEnum.isOpenPending)
       .toList();
 
   int get pendingIncomeTotal => pendingIncomeMovements.fold(0, (a, x) => a + x.amount);
 
   int get monthExpense => activeMonthMovements
-      .where((m) => m.type == 'expense' && m.status == 'paid')
+      .where((m) => m.typeEnum == MovementType.expense && m.statusEnum.isPaid)
       .fold(0, (a, x) => a + x.amount);
 
   int get monthSaving => activeMonthMovements
-      .where((m) => m.type == 'saving' && m.status == 'paid')
+      .where((m) => m.typeEnum == MovementType.saving && m.statusEnum.isPaid)
       .fold(0, (a, x) => a + x.amount);
 
   int get pendingExpenseTotal => activeMonthMovements
       .where(
         (m) =>
-            (m.type == 'expense' || m.type == 'saving') &&
-            (m.status == 'pending' || m.status == 'planned'),
+            (m.typeEnum == MovementType.expense || m.typeEnum == MovementType.saving) &&
+            m.statusEnum.isOpenPending,
       )
       .fold(0, (a, x) => a + x.amount);
 
   int get monthDebtPayments => activeMonthMovements
-      .where((m) => m.status == 'paid' && (m.type == 'card_payment' || m.type == 'loan_payment'))
+      .where((m) => m.statusEnum.isPaid && m.typeEnum.isDebtPayment)
       .fold(0, (a, x) => a + x.amount);
 
   List<({LoanItem loan, String dueDate, int amount})> get scheduledLoanPayments {
@@ -301,7 +301,7 @@ class GoldVaultState extends ChangeNotifier {
         list.add((
           loan: ln,
           dueDate: due,
-          amount: (ln.currency == 'USD' ? cuota * fxRate : cuota).round(),
+          amount: (ln.currencyEnum == CurrencyCode.usd ? cuota * fxRate : cuota).round(),
         ));
       }
     }
@@ -317,13 +317,11 @@ class GoldVaultState extends ChangeNotifier {
     final fromDate = cycleFrom;
     var sum = 0;
     for (final m in spaceMovements) {
-      if (m.status != 'paid' || m.date.compareTo(fromDate) >= 0) continue;
-      if (m.type == 'income') {
+      if (!m.statusEnum.isPaid || m.date.compareTo(fromDate) >= 0) continue;
+      final t = m.typeEnum;
+      if (t == MovementType.income) {
         sum += m.amount;
-      } else if (m.type == 'expense' ||
-          m.type == 'saving' ||
-          m.type == 'card_payment' ||
-          m.type == 'loan_payment') {
+      } else if (t.reducesCarryover) {
         sum -= m.amount;
       }
     }
@@ -348,7 +346,7 @@ class GoldVaultState extends ChangeNotifier {
   int get totalCardsDebtCop {
     var total = 0.0;
     for (final c in spaceCreditCards) {
-      total += c.currency == 'USD' ? c.currentBalance * fxRate : c.currentBalance;
+      total += c.currencyEnum == CurrencyCode.usd ? c.currentBalance * fxRate : c.currentBalance;
     }
     return total.round();
   }
@@ -356,7 +354,7 @@ class GoldVaultState extends ChangeNotifier {
   int get totalLoansDebtCop {
     var total = 0.0;
     for (final l in spaceLoans) {
-      total += l.currency == 'USD' ? l.balance * fxRate : l.balance;
+      total += l.currencyEnum == CurrencyCode.usd ? l.balance * fxRate : l.balance;
     }
     return total.round();
   }
@@ -364,7 +362,7 @@ class GoldVaultState extends ChangeNotifier {
   int get totalLiquidBalanceCop {
     var total = 0.0;
     for (final a in spaceAccounts) {
-      total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+      total += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
     }
     return total.round();
   }
@@ -372,8 +370,8 @@ class GoldVaultState extends ChangeNotifier {
   int get pocketsBalanceCop {
     var total = 0.0;
     for (final a in spaceAccounts) {
-      if (a.type == 'pocket') {
-        total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+      if (a.typeEnum == AccountType.pocket) {
+        total += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
       }
     }
     return total.round();
@@ -382,8 +380,8 @@ class GoldVaultState extends ChangeNotifier {
   int get savingsBalanceCop {
     var total = 0.0;
     for (final a in spaceAccounts) {
-      if (a.type == 'savings' || a.type == 'pocket') {
-        total += a.currency == 'USD' ? a.balance * fxRate : a.balance;
+      if (a.typeEnum.isSavingsLike) {
+        total += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
       }
     }
     return total.round();
@@ -392,16 +390,16 @@ class GoldVaultState extends ChangeNotifier {
   int get totalDebtCop {
     var total = 0.0;
     for (final c in spaceCreditCards) {
-      total += c.currency == 'USD' ? c.currentBalance * fxRate : c.currentBalance;
+      total += c.currencyEnum == CurrencyCode.usd ? c.currentBalance * fxRate : c.currentBalance;
     }
     for (final l in spaceLoans) {
-      total += l.currency == 'USD' ? l.balance * fxRate : l.balance;
+      total += l.currencyEnum == CurrencyCode.usd ? l.balance * fxRate : l.balance;
     }
     return total.round();
   }
 
   List<MovementModel> get pendingMovements => activeMonthMovements
-      .where((m) => (m.status == 'pending' || m.status == 'planned') && m.type != 'income')
+      .where((m) => m.statusEnum.isOpenPending && m.typeEnum != MovementType.income)
       .toList();
 
   List<MovementModel> get unreviewedBankMovements =>
@@ -411,21 +409,19 @@ class GoldVaultState extends ChangeNotifier {
                 m.autoBank != null &&
                 m.autoBank!.isNotEmpty &&
                 !m.autoReviewed &&
-                m.status != 'cancelled',
+                m.statusEnum.isActive,
           )
           .toList()
         ..sort((a, b) => b.date.compareTo(a.date));
 
   int goalSaved(String goalId) => spaceMovements
-      .where((m) => m.type == 'saving' && m.goalId == goalId && m.status == 'paid')
+      .where((m) => m.typeEnum == MovementType.saving && m.goalId == goalId && m.statusEnum.isPaid)
       .fold(0, (a, x) => a + x.amount);
 
   int goalPending(String goalId) => spaceMovements
       .where(
         (m) =>
-            m.type == 'saving' &&
-            m.goalId == goalId &&
-            (m.status == 'pending' || m.status == 'planned'),
+            m.typeEnum == MovementType.saving && m.goalId == goalId && m.statusEnum.isOpenPending,
       )
       .fold(0, (a, x) => a + x.amount);
 
@@ -1250,37 +1246,37 @@ class GoldVaultState extends ChangeNotifier {
   // Mirror the API for immediate feedback while offline. A later bootstrap
   // replaces these estimates with the authoritative account snapshots.
   void _applyLocalBalance(MovementModel mv, int sign) {
-    if (mv.status != 'paid' || mv.isSpecializedType || mv.account == null) return;
+    if (!mv.statusEnum.isPaid || mv.isSpecializedType || mv.account == null) return;
     final name = normText(mv.account!);
     double cents(double amount) => (amount * 100).round() / 100;
-    double amountIn(String currency) {
-      if (currency != 'USD') return mv.amount.toDouble();
+    double amountIn(CurrencyCode targetCurrency) {
+      if (targetCurrency != CurrencyCode.usd) return mv.amount.toDouble();
       final fx = mv.fx;
-      if (fx != null && fx.ccy == 'USD') return fx.amount;
+      if (fx != null && CurrencyCode.fromWire(fx.ccy) == CurrencyCode.usd) return fx.amount;
       final savedRate = mv.accountRate ?? fx?.rate;
       final rate = savedRate != null && savedRate.isFinite && savedRate > 0 ? savedRate : fxRate;
       if (sign > 0) mv.accountRate = rate;
       return cents(mv.amount / rate);
     }
 
-    if (mv.paymentMethod == 'credit_card') {
-      if (mv.type != 'expense') return;
+    if (mv.paymentMethodEnum == PaymentMethod.creditCard) {
+      if (mv.typeEnum != MovementType.expense) return;
       final i = creditCards.indexWhere((c) => c.spaceId == mv.space && normText(c.name) == name);
       if (i < 0) return;
       final card = creditCards[i];
       creditCards[i] = CreditCardItem.fromJson({
         ...card.toJson(),
-        'current_balance': max(0, cents(card.currentBalance + sign * amountIn(card.currency))),
+        'current_balance': max(0, cents(card.currentBalance + sign * amountIn(card.currencyEnum))),
       });
       return;
     }
     final i = accounts.indexWhere((a) => a.spaceId == mv.space && normText(a.name) == name);
     if (i < 0) return;
     final account = accounts[i];
-    final direction = mv.type == 'income' ? 1 : -1;
+    final direction = mv.typeEnum == MovementType.income ? 1 : -1;
     accounts[i] = AccountItem.fromJson({
       ...account.toJson(),
-      'balance': cents(account.balance + sign * direction * amountIn(account.currency)),
+      'balance': cents(account.balance + sign * direction * amountIn(account.currencyEnum)),
       'balance_as_of': mv.date,
     });
   }
@@ -1301,7 +1297,7 @@ class GoldVaultState extends ChangeNotifier {
       movements[idx] = mv;
     } else {
       movements.add(mv);
-      if (saveAsFrequent && mv.type == 'expense' && mv.desc.isNotEmpty) {
+      if (saveAsFrequent && mv.typeEnum == MovementType.expense && mv.desc.isNotEmpty) {
         final exists = curSpace.frequents.any((f) => normText(f.desc) == normText(mv.desc));
         if (!exists) {
           curSpace.frequents.add(

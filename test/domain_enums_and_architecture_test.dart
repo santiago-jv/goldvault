@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:goldvault/models/models.dart';
@@ -158,6 +160,35 @@ void main() {
       expect(acct.typeEnum, AccountType.pocket);
       expect(acct.currencyEnum, CurrencyCode.usd);
       expect(acct.estimatedMonthlyYield, greaterThan(9.0));
+    });
+
+    test('No raw domain string comparisons remain in lib/', () {
+      final rawDomainComparison = RegExp(
+        r'''(==|!=)\s*['"](paid|pending|planned|cancelled|income|expense|saving|transfer|adjustment|card_payment|loan_payment|pocket|bank|savings|wallet|cash|account|credit_card|debit_card|USD|COP|EUR)['"]''',
+      );
+      final violations = <String>[];
+      final libDir = Directory('lib');
+      expect(libDir.existsSync(), isTrue);
+
+      for (final entity in libDir.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final lines = entity.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.trimLeft().startsWith('//')) continue;
+          if (rawDomainComparison.hasMatch(line)) {
+            violations.add('${entity.path}:${i + 1}: ${line.trim()}');
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Use Dart 3 enhanced domain enums from lib/models/enums.dart instead of raw string comparisons:\n'
+            '${violations.join('\n')}',
+      );
     });
   });
 }

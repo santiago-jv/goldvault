@@ -18,16 +18,16 @@ class MovementSheet extends StatefulWidget {
 }
 
 class _MovementSheetState extends State<MovementSheet> {
-  late String type;
-  late String currency;
+  late MovementType type;
+  late CurrencyCode currency;
   late TextEditingController amountCtrl;
   late TextEditingController descCtrl;
   late String? category;
   late String? account;
-  late String paymentMethod;
+  late PaymentMethod paymentMethod;
   late String? source;
   late String? goalId;
-  late String status;
+  late MovementStatus status;
   late String date;
   bool _busy = false;
   String? _error;
@@ -42,14 +42,16 @@ class _MovementSheetState extends State<MovementSheet> {
     super.initState();
     final sp = widget.state.curSpace;
     final src = widget.editing ?? widget.prefilled;
-    type = src?.type ?? 'expense';
+    type = src?.typeEnum ?? MovementType.expense;
     _owner = widget.state.session?.user.id;
     _space = sp.id;
     final fx = src?.fx;
-    currency = fx?.ccy == 'USD' && fx!.amount > 0 ? 'USD' : 'COP';
+    currency = fx != null && CurrencyCode.fromWire(fx.ccy) == CurrencyCode.usd && fx.amount > 0
+        ? CurrencyCode.usd
+        : CurrencyCode.cop;
     _rate = fx != null && fx.rate.isFinite && fx.rate > 0 ? fx.rate : widget.state.fxRate;
     amountCtrl = TextEditingController(
-      text: currency == 'USD'
+      text: currency == CurrencyCode.usd
           ? fx!.amount.toStringAsFixed(2)
           : (src != null && src.amount > 0)
           ? src.amount.toString()
@@ -57,17 +59,19 @@ class _MovementSheetState extends State<MovementSheet> {
     );
     descCtrl = TextEditingController(text: src?.desc ?? '');
     category = src?.category ?? (sp.categories.isNotEmpty ? sp.categories.first.name : 'Otros');
-    paymentMethod = type == 'income' ? 'account' : (src?.paymentMethod ?? 'account');
+    paymentMethod = type == MovementType.income
+        ? PaymentMethod.account
+        : (src?.paymentMethodEnum ?? PaymentMethod.account);
     account = (src?.account != null && src!.account!.trim().isNotEmpty)
         ? src.account!.trim()
-        : (type == 'expense'
+        : (type == MovementType.expense
               ? null
-              : (paymentMethod == 'credit_card'
+              : (paymentMethod == PaymentMethod.creditCard
                     ? (sp.creditCards.isNotEmpty ? sp.creditCards.first : null)
                     : (sp.accounts.isNotEmpty ? sp.accounts.first : null)));
     source = src?.source ?? (sp.sources.isNotEmpty ? sp.sources.first : 'Salario');
     goalId = src?.goalId ?? (sp.goals.isNotEmpty ? sp.goals.first.id : null);
-    status = src?.status ?? 'paid';
+    status = src?.statusEnum ?? MovementStatus.paid;
     date = src?.date ?? todayIso();
   }
 
@@ -82,13 +86,13 @@ class _MovementSheetState extends State<MovementSheet> {
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
     final sp = widget.state.curSpace;
-    final rawAmt = parseLedgerAmount(amountCtrl.text, currency) ?? 0.0;
-    final converted = currency == 'USD' ? rawAmt * _rate : rawAmt;
+    final rawAmt = parseLedgerAmount(amountCtrl.text, currency.wireValue) ?? 0.0;
+    final converted = currency == CurrencyCode.usd ? rawAmt * _rate : rawAmt;
     final valid =
         converted.isFinite &&
         converted >= 0.5 &&
         converted <= 100000000000 &&
-        (currency != 'USD' || rawAmt <= 100000000);
+        (currency != CurrencyCode.usd || rawAmt <= 100000000);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Container(
@@ -117,27 +121,31 @@ class _MovementSheetState extends State<MovementSheet> {
             ),
 
             // Movement type segmented control (preserve specialized API ledger types)
-            if (const ['transfer', 'adjustment', 'card_payment', 'loan_payment'].contains(type))
+            if (type.isSpecialized)
               Center(
                 child: GVPillBadge(
                   label: switch (type) {
-                    'transfer' => 'Transferencia entre cuentas',
-                    'adjustment' => 'Ajuste de saldo',
-                    'card_payment' => 'Pago de tarjeta de crédito',
-                    'loan_payment' => 'Pago de préstamo',
-                    _ => type,
+                    MovementType.transfer => 'Transferencia entre cuentas',
+                    MovementType.adjustment => 'Ajuste de saldo',
+                    MovementType.cardPayment => 'Pago de tarjeta de crédito',
+                    MovementType.loanPayment => 'Pago de préstamo',
+                    _ => type.labelEs,
                   },
                   color: c.blue,
                 ),
               )
             else
-              GVSegmentedControl<String>(
+              GVSegmentedControl<MovementType>(
                 value: type,
-                items: const [('expense', 'Gasto'), ('saving', 'Ahorro'), ('income', 'Ingreso')],
+                items: const [
+                  (MovementType.expense, 'Gasto'),
+                  (MovementType.saving, 'Ahorro'),
+                  (MovementType.income, 'Ingreso'),
+                ],
                 onChanged: (next) => setState(() {
                   type = next;
-                  if (next == 'income' && paymentMethod == 'credit_card') {
-                    paymentMethod = 'account';
+                  if (next == MovementType.income && paymentMethod == PaymentMethod.creditCard) {
+                    paymentMethod = PaymentMethod.account;
                     account = sp.accounts.isNotEmpty ? sp.accounts.first : 'Efectivo';
                   }
                 }),
@@ -148,10 +156,10 @@ class _MovementSheetState extends State<MovementSheet> {
             Center(
               child: Column(
                 children: [
-                  GVSegmentedControl<String>(
+                  GVSegmentedControl<CurrencyCode>(
                     value: currency,
                     compact: true,
-                    items: const [('COP', 'COP'), ('USD', 'USD')],
+                    items: const [(CurrencyCode.cop, 'COP'), (CurrencyCode.usd, 'USD')],
                     onChanged: (next) => setState(() => currency = next),
                   ),
                   const SizedBox(height: 10),
@@ -161,7 +169,7 @@ class _MovementSheetState extends State<MovementSheet> {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        currency == 'USD' ? 'US\$' : 'COP \$',
+                        currency == CurrencyCode.usd ? 'US\$' : 'COP \$',
                         style: GVTxt.h2(c, color: c.tertiary),
                       ),
                       const SizedBox(width: 4),
@@ -194,7 +202,7 @@ class _MovementSheetState extends State<MovementSheet> {
                       ),
                     ],
                   ),
-                  if (currency == 'USD' && valid)
+                  if (currency == CurrencyCode.usd && valid)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: GVPillBadge(
@@ -215,7 +223,7 @@ class _MovementSheetState extends State<MovementSheet> {
             const SizedBox(height: 16),
 
             // Category grid, savings goal selector, or income source selector
-            if (type == 'expense') ...[
+            if (type == MovementType.expense) ...[
               Text(
                 'CATEGORÍA',
                 style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
@@ -271,7 +279,7 @@ class _MovementSheetState extends State<MovementSheet> {
                   );
                 }).toList(),
               ),
-            ] else if (type == 'saving') ...[
+            ] else if (type == MovementType.saving) ...[
               Text(
                 'META DE AHORRO',
                 style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
@@ -285,7 +293,7 @@ class _MovementSheetState extends State<MovementSheet> {
                   return _selectPill(c, g.name, on, () => setState(() => goalId = g.id));
                 }).toList(),
               ),
-            ] else if (type == 'income') ...[
+            ] else if (type == MovementType.income) ...[
               Text(
                 'FUENTE DE INGRESO',
                 style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
@@ -308,13 +316,14 @@ class _MovementSheetState extends State<MovementSheet> {
               style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
             ),
             const SizedBox(height: 8),
-            GVSegmentedControl<String>(
+            GVSegmentedControl<MovementStatus>(
               value: status,
               items: [
-                ('paid', 'Pagado'),
-                ('pending', 'Pendiente'),
-                ('planned', 'Planeado'),
-                if (status == 'cancelled') ('cancelled', 'Cancelado'),
+                (MovementStatus.paid, MovementStatus.paid.labelEs),
+                (MovementStatus.pending, MovementStatus.pending.labelEs),
+                (MovementStatus.planned, MovementStatus.planned.labelEs),
+                if (status == MovementStatus.cancelled)
+                  (MovementStatus.cancelled, MovementStatus.cancelled.labelEs),
               ],
               onChanged: (next) => setState(() => status = next),
             ),
@@ -322,26 +331,26 @@ class _MovementSheetState extends State<MovementSheet> {
 
             // Payment method selector: account/pocket or credit card (mandatory for expenses)
             Text(
-              type == 'income'
+              type == MovementType.income
                   ? 'CUENTA DESTINO'
-                  : (type == 'expense' ? '¿DE DÓNDE SALIÓ EL DINERO?' : 'CUENTA ORIGEN'),
+                  : (type == MovementType.expense ? '¿DE DÓNDE SALIÓ EL DINERO?' : 'CUENTA ORIGEN'),
               style: GVTxt.xs2(c, color: c.tertiary, weight: FontWeight.w700, letterSpacing: 0.7),
             ),
-            if (type != 'income') ...[
+            if (type != MovementType.income) ...[
               const SizedBox(height: 8),
-              GVSegmentedControl<String>(
+              GVSegmentedControl<PaymentMethod>(
                 value: paymentMethod,
                 items: const [
-                  ('account', 'Cuenta / Bolsillo'),
-                  ('credit_card', 'Tarjeta de crédito'),
+                  (PaymentMethod.account, 'Cuenta / Bolsillo'),
+                  (PaymentMethod.creditCard, 'Tarjeta de crédito'),
                 ],
                 onChanged: (next) => setState(() {
                   paymentMethod = next;
                   _error = null;
-                  if (next == 'credit_card') {
+                  if (next == PaymentMethod.creditCard) {
                     account = sp.creditCards.isNotEmpty ? sp.creditCards.first : null;
                   } else {
-                    account = type == 'expense'
+                    account = type == MovementType.expense
                         ? null
                         : (sp.accounts.isNotEmpty ? sp.accounts.first : null);
                   }
@@ -349,14 +358,14 @@ class _MovementSheetState extends State<MovementSheet> {
               ),
             ],
             const SizedBox(height: 10),
-            if (type == 'income' || paymentMethod == 'account')
+            if (type == MovementType.income || paymentMethod == PaymentMethod.account)
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   ..._mergedAccountNames(sp).map((acc) {
                     final acctMeta = _findAccountByName(acc);
-                    final isPocket = acctMeta?.type == 'pocket';
+                    final isPocket = acctMeta?.typeEnum == AccountType.pocket;
                     return _selectPill(
                       c,
                       acc,
@@ -423,18 +432,19 @@ class _MovementSheetState extends State<MovementSheet> {
                         return;
                       }
                       final missingOrigin =
-                          (type == 'expense' && (account == null || account!.trim().isEmpty)) ||
-                          (paymentMethod == 'credit_card' &&
+                          (type == MovementType.expense &&
+                              (account == null || account!.trim().isEmpty)) ||
+                          (paymentMethod == PaymentMethod.creditCard &&
                               (account == null || account!.trim().isEmpty));
                       if (!valid || descCtrl.text.trim().length > 160 || missingOrigin) {
                         setState(
                           () => _error = !valid
-                              ? (currency == 'USD'
+                              ? (currency == CurrencyCode.usd
                                     ? 'Ingresa un monto válido en USD, por ejemplo 12,50.'
                                     : 'Ingresa un monto válido en pesos, por ejemplo 25.000.')
                               : descCtrl.text.trim().length > 160
                               ? 'Usa hasta 160 caracteres en la descripción.'
-                              : paymentMethod == 'credit_card'
+                              : paymentMethod == PaymentMethod.creditCard
                               ? 'Selecciona o agrega una tarjeta.'
                               : 'Selecciona de qué cuenta, bolsillo o tarjeta salió el dinero.',
                         );
@@ -443,14 +453,17 @@ class _MovementSheetState extends State<MovementSheet> {
                       setState(() => _busy = true);
                       final original = widget.editing;
                       final unchangedUsd =
-                          currency == 'USD' &&
-                          original?.fx?.ccy == 'USD' &&
-                          original?.fx?.amount == rawAmt;
-                      final finalCop = unchangedUsd ? original!.amount : converted.round();
-                      final effectiveMethod = type == 'income' ? 'account' : paymentMethod;
+                          currency == CurrencyCode.usd &&
+                          original?.fx != null &&
+                          CurrencyCode.fromWire(original!.fx!.ccy) == CurrencyCode.usd &&
+                          original.fx!.amount == rawAmt;
+                      final finalCop = unchangedUsd ? original.amount : converted.round();
+                      final effectiveMethod = type == MovementType.income
+                          ? PaymentMethod.account
+                          : paymentMethod;
                       final effectiveAccount = (account != null && account!.trim().isNotEmpty)
                           ? account!.trim()
-                          : (effectiveMethod == 'credit_card'
+                          : (effectiveMethod == PaymentMethod.creditCard
                                 ? 'Tarjeta de crédito'
                                 : (sp.accounts.isNotEmpty ? sp.accounts.first : ''));
                       final mv = MovementModel(
@@ -458,19 +471,19 @@ class _MovementSheetState extends State<MovementSheet> {
                         space: sp.id,
                         date: date,
                         dueDate: widget.editing?.dueDate,
-                        type: type,
+                        type: type.wireValue,
                         desc: descCtrl.text.trim(),
                         amount: finalCop,
-                        category: type == 'expense' ? category : null,
+                        category: type == MovementType.expense ? category : null,
                         account: effectiveAccount,
-                        paymentMethod: effectiveMethod,
-                        status: status,
-                        goalId: type == 'saving' ? goalId : null,
-                        source: type == 'income' ? source : null,
+                        paymentMethod: effectiveMethod.wireValue,
+                        status: status.wireValue,
+                        goalId: type == MovementType.saving ? goalId : null,
+                        source: type == MovementType.income ? source : null,
                         externalRef: widget.editing?.externalRef,
                         installments: widget.editing?.installments,
-                        fx: currency == 'USD'
-                            ? FxInfo(ccy: 'USD', amount: rawAmt, rate: _rate)
+                        fx: currency == CurrencyCode.usd
+                            ? FxInfo(ccy: CurrencyCode.usd.wireValue, amount: rawAmt, rate: _rate)
                             : null,
                         autoBank: widget.editing?.autoBank,
                         autoRaw: widget.editing?.autoRaw,
@@ -541,7 +554,7 @@ class _MovementSheetState extends State<MovementSheet> {
     final c = GVColors.of(context);
     final nameCtrl = TextEditingController();
     final rateCtrl = TextEditingController();
-    var acctType = 'bank';
+    var acctType = AccountType.bank;
     String? errorMsg;
 
     final created = await showDialog<String>(
@@ -562,21 +575,15 @@ class _MovementSheetState extends State<MovementSheet> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final (key, lbl) in const [
-                      ('bank', 'Banco'),
-                      ('savings', 'Ahorro'),
-                      ('pocket', 'Bolsillo'),
-                      ('wallet', 'Billetera'),
-                      ('cash', 'Efectivo'),
-                    ])
+                    for (final item in AccountType.values)
                       ChoiceChip(
-                        label: Text(lbl),
-                        selected: acctType == key,
-                        onSelected: (_) => setDlgState(() => acctType = key),
+                        label: Text(item.labelEs),
+                        selected: acctType == item,
+                        onSelected: (_) => setDlgState(() => acctType = item),
                       ),
                   ],
                 ),
-                if (acctType == 'pocket' || acctType == 'savings') ...[
+                if (acctType.supportsYield) ...[
                   const SizedBox(height: 12),
                   GVTextField(
                     controller: rateCtrl,
@@ -607,7 +614,7 @@ class _MovementSheetState extends State<MovementSheet> {
                 try {
                   await widget.state.createAccount(
                     name: cleanName,
-                    type: acctType,
+                    type: acctType.wireValue,
                     annualRate: (parsedRate != null && parsedRate >= 0 && parsedRate <= 100)
                         ? parsedRate
                         : null,
@@ -631,7 +638,7 @@ class _MovementSheetState extends State<MovementSheet> {
     rateCtrl.dispose();
     if (mounted && _sameContext && created != null && created.isNotEmpty) {
       setState(() {
-        paymentMethod = 'account';
+        paymentMethod = PaymentMethod.account;
         account = created;
         _error = null;
       });
@@ -681,7 +688,7 @@ class _MovementSheetState extends State<MovementSheet> {
       }
       if (mounted) {
         setState(() {
-          paymentMethod = 'credit_card';
+          paymentMethod = PaymentMethod.creditCard;
           account = created;
         });
       }

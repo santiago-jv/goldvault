@@ -94,7 +94,8 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
                   [
                     shortDateEs(editing.date),
                     ?editing.account,
-                    if (editing.type == 'transfer' && editing.source != null) '→ ${editing.source}',
+                    if (editing.typeEnum == MovementType.transfer && editing.source != null)
+                      '→ ${editing.source}',
                   ].join(' · '),
                 ),
                 const SizedBox(height: 18),

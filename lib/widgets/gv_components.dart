@@ -610,12 +610,14 @@ class GVMovementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
-    final isInc = movement.type == 'income';
-    final isSav = movement.type == 'saving';
-    final isTransfer = movement.type == 'transfer';
-    final isAdjustment = movement.type == 'adjustment';
-    final isCardPay = movement.type == 'card_payment';
-    final isLoanPay = movement.type == 'loan_payment';
+    final mType = movement.typeEnum;
+    final mStatus = movement.statusEnum;
+    final isInc = mType == MovementType.income;
+    final isSav = mType == MovementType.saving;
+    final isTransfer = mType == MovementType.transfer;
+    final isAdjustment = mType == MovementType.adjustment;
+    final isCardPay = mType == MovementType.cardPayment;
+    final isLoanPay = mType == MovementType.loanPayment;
 
     final Color amtColor;
     final String sign;
@@ -676,18 +678,13 @@ class GVMovementRow extends StatelessWidget {
       iconWidget = Icon(categoryIconData(movement.category), size: 18, color: catCol);
     }
 
-    final showStatusBadge = !isInc || movement.status != 'paid';
-    final statusLabel = switch (movement.status) {
-      'paid' => 'Pagado',
-      'planned' => 'Planeado',
-      'cancelled' => 'Cancelado',
-      _ => 'Pendiente',
-    };
-    final statusColor = switch (movement.status) {
-      'paid' => c.green,
-      'planned' => c.blue,
-      'cancelled' => c.mut,
-      _ => c.amber,
+    final showStatusBadge = !isInc || !mStatus.isPaid;
+    final statusLabel = mStatus.labelEs;
+    final statusColor = switch (mStatus) {
+      MovementStatus.paid => c.green,
+      MovementStatus.planned => c.blue,
+      MovementStatus.cancelled => c.mut,
+      MovementStatus.pending => c.amber,
     };
 
     final rowContent = InkWell(
@@ -719,7 +716,7 @@ class GVMovementRow extends StatelessWidget {
                       const SizedBox(height: 3),
                       Builder(
                         builder: (_) {
-                          final isCard = movement.paymentMethod == 'credit_card';
+                          final isCard = movement.paymentMethodEnum == PaymentMethod.creditCard;
                           final meta = <String>[
                             if (movement.desc.isNotEmpty) sub,
                             if (movement.account != null && movement.account!.isNotEmpty)
@@ -802,15 +799,17 @@ class GVMovementRow extends StatelessWidget {
     );
 
     if (movement.isSpecializedType) return rowContent;
-    final canTogglePaid = !isInc || movement.status != 'paid';
+    final canTogglePaid = !isInc || !mStatus.isPaid;
+    final isPaid = mStatus.isPaid;
+    final toggleColor = isPaid ? c.amber : c.green;
     return Dismissible(
       key: ValueKey<String>('mv-row-${movement.id}'),
       direction: canTogglePaid ? DismissDirection.horizontal : DismissDirection.endToStart,
       confirmDismiss: (direction) async {
         HapticFeedback.mediumImpact();
         if (direction == DismissDirection.startToEnd && canTogglePaid) {
-          final toggled = MovementModel.fromRow(movement.toRow())
-            ..status = movement.status == 'paid' ? 'pending' : 'paid';
+          final nextStatus = isPaid ? MovementStatus.pending : MovementStatus.paid;
+          final toggled = MovementModel.fromRow(movement.toRow())..status = nextStatus.wireValue;
           await state.saveMovement(toggled);
           return false;
         }
@@ -842,25 +841,21 @@ class GVMovementRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
-          color: (movement.status == 'paid' ? c.amber : c.green).withValues(alpha: 0.14),
+          color: toggleColor.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              movement.status == 'paid' ? Icons.schedule_rounded : Icons.check_circle_rounded,
-              color: movement.status == 'paid' ? c.amber : c.green,
+              isPaid ? Icons.schedule_rounded : Icons.check_circle_rounded,
+              color: toggleColor,
               size: 18,
             ),
             const SizedBox(width: 6),
             Text(
-              movement.status == 'paid' ? 'Pendiente' : 'Pagado',
-              style: GVTxt.xs(
-                c,
-                color: movement.status == 'paid' ? c.amber : c.green,
-                weight: FontWeight.w700,
-              ),
+              isPaid ? MovementStatus.pending.labelEs : MovementStatus.paid.labelEs,
+              style: GVTxt.xs(c, color: toggleColor, weight: FontWeight.w700),
             ),
           ],
         ),
