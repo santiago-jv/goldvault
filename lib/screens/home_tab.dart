@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../services/analytics_service.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/charts.dart';
@@ -35,6 +36,12 @@ class _HomeTabState extends State<HomeTab> {
   final _debtKey = GlobalKey();
 
   void _openFilteredMovements(MovementFilter filter) {
+    if (filter != MovementFilter.all) {
+      AnalyticsService.instance.track(
+        AnalyticsEvent.heroKpiDrilledDown,
+        properties: {'metric': filter.wireValue},
+      );
+    }
     widget.state.setMovQuery('');
     widget.state.setMovFilter(filter.wireValue);
     widget.onNavigateMovements?.call();

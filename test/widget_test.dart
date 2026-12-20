@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:goldvault/main.dart';
 import 'package:goldvault/models/models.dart';
 import 'package:goldvault/screens/home_and_shells.dart';
+import 'package:goldvault/services/analytics_service.dart';
 import 'package:goldvault/state/app_state.dart';
 import 'package:goldvault/theme/gold_theme.dart';
 import 'package:goldvault/widgets/charts.dart';
@@ -411,5 +412,52 @@ void main() {
 
     expect(st.curSpace.cycleStartDay, 1);
     expect(st.usesCustomCycle, isFalse);
+  });
+
+  testWidgets('3-step Onboarding configures cycle start day and creates space', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final st = GoldVaultState();
+    addTearDown(st.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GoldTheme.build(Brightness.dark),
+        home: OnboardingScreen(state: st),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Step 1 -> choose template
+    await tester.tap(find.text('Configuración recomendada'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Qué día inicia tu ciclo?'), findsOneWidget);
+
+    // Step 2 -> choose day 10
+    await tester.tap(find.text('Día 10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+
+    // Step 3 -> confirm
+    expect(find.text('Tu bóveda está lista'), findsOneWidget);
+    await tester.tap(find.text('Empezar'));
+    await tester.pumpAndSettle();
+
+    expect(st.spaces.length, 1);
+    expect(st.curSpace.cycleStartDay, 10);
+  });
+
+  test('AnalyticsService is a safe no-op without POSTHOG_API_KEY', () {
+    final svc = AnalyticsService(apiKey: '');
+    expect(svc.isEnabled, isFalse);
+    svc.identify('user_123');
+    expect(svc.distinctId, 'user_123');
+    svc.track(AnalyticsEvent.appOpened);
+    svc.captureError(StateError('boom'), StackTrace.current, screen: 'home');
+    svc.reset();
+    expect(svc.distinctId, startsWith('anon_'));
   });
 }

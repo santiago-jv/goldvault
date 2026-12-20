@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
@@ -135,28 +136,53 @@ class GoogleLoginScreen extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 390),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: GVCard(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const GoldVaultLogo(fontSize: GVTxt.fsH1),
+                    const Center(child: GoldVaultLogo(fontSize: GVTxt.fsH1)),
                     const SizedBox(height: 14),
                     Text(
-                      'Claridad sobre tu dinero.',
-                      style: GVTxt.h3(c),
+                      'Claridad sobre tu dinero, al ritmo de tu ciclo.',
+                      style: GVTxt.h2(c),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
-                      'Tus cuentas, movimientos y metas en un solo lugar.',
-                      style: GVTxt.sm(c),
+                      'Cuentas, deudas, bolsillos y tu IA en una sola bóveda minimalista.',
+                      style: GVTxt.sm(c, color: c.mut),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 24),
+                    _featureRow(
+                      c,
+                      icon: Icons.date_range_rounded,
+                      color: c.acc,
+                      title: 'Ciclo real de pago',
+                      subtitle: 'Define tu día de inicio (del 1 al 28), no solo mes calendario.',
+                    ),
+                    const SizedBox(height: 12),
+                    _featureRow(
+                      c,
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: c.green,
+                      title: 'Saldos reales en COP y USD',
+                      subtitle: 'Cuentas, bolsillos con % E.A., tarjetas y cuotas de crédito.',
+                    ),
+                    const SizedBox(height: 12),
+                    _featureRow(
+                      c,
+                      icon: Icons.hub_outlined,
+                      color: c.blue,
+                      title: 'Conecta tu IA (API y MCP)',
+                      subtitle: 'Registra y consulta movimientos desde tu agente favorito.',
+                    ),
+                    const SizedBox(height: 26),
                     Material(
                       color: Colors.white,
                       shape: StadiumBorder(
@@ -191,10 +217,10 @@ class GoogleLoginScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     Text(
-                      'Sincroniza tus finanzas entre tus dispositivos.',
-                      style: GVTxt.xs(c),
+                      'Gratis · Sincroniza en Web, Android, iOS y Escritorio.',
+                      style: GVTxt.xs(c, color: c.mut),
                       textAlign: TextAlign.center,
                     ),
                     if (state.authError != null) ...[
@@ -214,11 +240,66 @@ class GoogleLoginScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _featureRow(
+    GVColors c, {
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GVSquircleIcon(
+          size: 36,
+          radius: 10,
+          backgroundColor: color.withValues(alpha: 0.12),
+          borderColor: color.withValues(alpha: 0.24),
+          child: Icon(icon, size: 18, color: color),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+              ),
+              const SizedBox(height: 1),
+              Text(subtitle, style: GVTxt.xs(c, color: c.mut)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class OnboardingScreen extends StatelessWidget {
+class OnboardingScreen extends StatefulWidget {
   final GoldVaultState state;
   const OnboardingScreen({super.key, required this.state});
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  int _step = 0; // 0 = template, 1 = cycle start day, 2 = ready
+  String _template = 'complete';
+  int _cycleDay = 1;
+  bool _submitting = false;
+
+  Future<void> _finish() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await widget.state.createSpaceFromOnboarding(_template, cycleStartDay: _cycleDay);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -233,52 +314,276 @@ class OnboardingScreen extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const GoldVaultLogo(fontSize: GVTxt.fsH1),
-                  const SizedBox(height: 28),
-                  RichText(
-                    textAlign: TextAlign.center,
-                    text: TextSpan(
-                      style: GVTxt.h1(c),
-                      children: [
-                        const TextSpan(text: '¿Cómo quieres '),
-                        TextSpan(
-                          text: 'empezar?',
-                          style: TextStyle(color: c.acc),
+                  const Center(child: GoldVaultLogo(fontSize: GVTxt.fsH1)),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: List.generate(3, (i) {
+                      final active = i <= _step;
+                      return Expanded(
+                        child: Container(
+                          height: 3.5,
+                          margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
+                          decoration: BoxDecoration(
+                            color: active ? c.acc : c.line,
+                            borderRadius: BorderRadius.circular(GVRadius.pill),
+                          ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Puedes cambiar categorías, cuentas y metas cuando quieras.',
-                    style: GVTxt.sm(c),
-                    textAlign: TextAlign.center,
+                      );
+                    }),
                   ),
                   const SizedBox(height: 24),
-                  _templateCard(
-                    c: c,
-                    icon: Icons.auto_awesome_rounded,
-                    badge: 'Recomendado',
-                    title: 'Configuración recomendada',
-                    desc: 'Categorías, cuentas (Nequi, Nu, Lulo, ARQ, Morse) y metas listas. Empieza de inmediato.',
-                    highlighted: true,
-                    onTap: () => state.createSpaceFromOnboarding('complete'),
-                  ),
-                  const SizedBox(height: 14),
-                  _templateCard(
-                    c: c,
-                    icon: Icons.layers_outlined,
-                    title: 'Desde cero',
-                    desc: 'Define tu propia estructura: cada categoría, cuenta y meta.',
-                    onTap: () => state.createSpaceFromOnboarding('zero'),
-                  ),
+                  if (_step == 0) _buildStepTemplate(c),
+                  if (_step == 1) _buildStepCycle(c),
+                  if (_step == 2) _buildStepReady(c),
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildStepTemplate(GVColors c) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RichText(
+          textAlign: TextAlign.center,
+          text: TextSpan(
+            style: GVTxt.h1(c),
+            children: [
+              const TextSpan(text: '¿Cómo quieres '),
+              TextSpan(
+                text: 'empezar?',
+                style: TextStyle(color: c.acc),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Puedes cambiar categorías, cuentas y metas cuando quieras.',
+          style: GVTxt.sm(c),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        _templateCard(
+          c: c,
+          icon: Icons.auto_awesome_rounded,
+          badge: 'Recomendado',
+          title: 'Configuración recomendada',
+          desc: 'Categorías, cuentas (Nequi, Nu, Lulo, ARQ, Morse) y metas listas. Empieza de inmediato.',
+          highlighted: true,
+          onTap: () => setState(() {
+            _template = 'complete';
+            _step = 1;
+          }),
+        ),
+        const SizedBox(height: 14),
+        _templateCard(
+          c: c,
+          icon: Icons.layers_outlined,
+          title: 'Desde cero',
+          desc: 'Define tu propia estructura: cada categoría, cuenta y meta.',
+          onTap: () => setState(() {
+            _template = 'zero';
+            _step = 1;
+          }),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepCycle(GVColors c) {
+    final previewYm = cycleMonth(DateTime.now(), _cycleDay);
+    final (from, to) = cycleRangeForYm(previewYm, _cycleDay);
+    final previewRange = cycleRangeLabel(from, to);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('¿Qué día inicia tu ciclo?', style: GVTxt.h1(c), textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Text(
+          'Elige el día en que cobras para medir tu dinero disponible con precisión.',
+          style: GVTxt.sm(c, color: c.mut),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 18),
+        GVCard(
+          radius: GVRadius.control,
+          color: c.card2,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(Icons.date_range_rounded, size: 18, color: c.acc),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _cycleDay == 1
+                          ? 'Mes calendario (día 1)'
+                          : 'Inicia el día $_cycleDay de cada mes',
+                      style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                    ),
+                    Text('Ciclo actual: $previewRange', style: GVTxt.xs(c, color: c.mut)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final (day, label) in [
+              (1, 'Día 1'),
+              (5, 'Día 5'),
+              (10, 'Día 10'),
+              (15, 'Día 15'),
+              (20, 'Día 20'),
+              (25, 'Día 25'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: _cycleDay == day,
+                selectedColor: c.acc,
+                backgroundColor: c.card2,
+                side: BorderSide(color: _cycleDay == day ? c.acc : c.line),
+                labelStyle: GVTxt.xs(
+                  c,
+                  weight: FontWeight.w600,
+                  color: _cycleDay == day ? c.ink : c.txt,
+                ),
+                onSelected: (_) => setState(() => _cycleDay = day),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Día anterior',
+              onPressed: _cycleDay > 1 ? () => setState(() => _cycleDay--) : null,
+              icon: const Icon(Icons.remove_circle_outline_rounded),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                'Día $_cycleDay',
+                style: GVTxt.body(c, weight: FontWeight.w600, tabular: true),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Día siguiente',
+              onPressed: _cycleDay < 28 ? () => setState(() => _cycleDay++) : null,
+              icon: const Icon(Icons.add_circle_outline_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: GVPillButton(
+                label: 'Atrás',
+                variant: GVPillButtonVariant.secondary,
+                onPressed: () => setState(() => _step = 0),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GVPillButton(label: 'Continuar', onPressed: () => setState(() => _step = 2)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepReady(GVColors c) {
+    final previewYm = cycleMonth(DateTime.now(), _cycleDay);
+    final (from, to) = cycleRangeForYm(previewYm, _cycleDay);
+    final previewRange = cycleRangeLabel(from, to);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Tu bóveda está lista', style: GVTxt.h1(c), textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Text(
+          'Registra tu primer movimiento o conecta tu agente de IA desde Ajustes.',
+          style: GVTxt.sm(c, color: c.mut),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 20),
+        GVCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              _summaryRow(
+                c,
+                'Estructura',
+                _template == 'complete' ? 'Configuración recomendada' : 'Desde cero',
+              ),
+              Divider(height: 20, color: c.line),
+              _summaryRow(
+                c,
+                'Ciclo financiero',
+                _cycleDay == 1
+                    ? 'Mes calendario ($previewRange)'
+                    : 'Día $_cycleDay ($previewRange)',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: GVPillButton(
+                label: 'Atrás',
+                variant: GVPillButtonVariant.secondary,
+                onPressed: _submitting ? null : () => setState(() => _step = 1),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GVPillButton(
+                label: _submitting ? 'Creando…' : 'Empezar',
+                onPressed: _submitting ? null : _finish,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _summaryRow(GVColors c, String label, String value) {
+    return Row(
+      children: [
+        Text(label, style: GVTxt.sm(c, color: c.mut)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+          ),
+        ),
+      ],
     );
   }
 

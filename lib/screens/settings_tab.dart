@@ -121,6 +121,35 @@ class SettingsTab extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              Divider(height: 1, color: c.line),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(Icons.mail_outline_rounded, size: 17, color: c.mut),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Recordatorios por correo',
+                          style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                        ),
+                        Text(
+                          'Resumen semanal y alertas de cuotas próximas',
+                          style: GVTxt.xs(c, color: c.mut),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: state.emailDigestEnabled,
+                    activeTrackColor: c.acc,
+                    onChanged: (v) => state.setEmailDigestEnabled(v),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -252,8 +281,137 @@ class SettingsTab extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+
+        // 6. Feedback & Support
+        GVCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const GVSectionHeader(title: 'Comentarios y soporte'),
+              const SizedBox(height: 6),
+              Text(
+                '¿Encontraste un error o tienes una idea para mejorar GoldVault?',
+                style: GVTxt.sm(c),
+              ),
+              const SizedBox(height: 12),
+              GVPillButton(
+                label: 'Enviar comentarios',
+                variant: GVPillButtonVariant.secondary,
+                compact: true,
+                leading: Icon(Icons.chat_bubble_outline_rounded, size: 16, color: c.txt),
+                onPressed: () => _showFeedbackSheet(context, c),
+              ),
+            ],
+          ),
+        ),
       ],
     );
+  }
+
+  void _showFeedbackSheet(BuildContext context, GVColors c) {
+    final msgCtrl = TextEditingController();
+    var category = 'idea';
+    var sending = false;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: c.card,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Enviar comentarios', style: GVTxt.h2(c)),
+              const SizedBox(height: 4),
+              Text(
+                'Tu mensaje llega directo al equipo con la versión y plataforma actual.',
+                style: GVTxt.sm(c, color: c.mut),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (key, label) in [
+                    ('idea', 'Idea'),
+                    ('bug', 'Error'),
+                    ('other', 'Otro'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: category == key,
+                      selectedColor: c.acc,
+                      backgroundColor: c.card2,
+                      side: BorderSide(color: category == key ? c.acc : c.line),
+                      labelStyle: GVTxt.xs(
+                        c,
+                        weight: FontWeight.w600,
+                        color: category == key ? c.ink : c.txt,
+                      ),
+                      onSelected: (_) => setModal(() => category = key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 4,
+                minLines: 3,
+                style: GVTxt.sm(c, color: c.txt),
+                decoration: InputDecoration(
+                  hintText: 'Cuéntanos qué mejorarías o qué ocurrió…',
+                  hintStyle: GVTxt.sm(c, color: c.mut),
+                  filled: true,
+                  fillColor: c.card2,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: c.line),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: c.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              GVPillButton(
+                label: sending ? 'Enviando…' : 'Enviar',
+                onPressed: sending
+                    ? null
+                    : () async {
+                        final text = msgCtrl.text.trim();
+                        if (text.length < 3) return;
+                        setModal(() => sending = true);
+                        try {
+                          await state.submitFeedback(
+                            category: category,
+                            message: text,
+                            screen: 'settings',
+                          );
+                          if (ctx.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('¡Gracias! Recibimos tu comentario.')),
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setModal(() => sending = false);
+                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('$e')));
+                          }
+                        }
+                      },
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(msgCtrl.dispose);
   }
 
   Widget _buildAndroidNativePanel(GVColors c) {

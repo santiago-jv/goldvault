@@ -1,15 +1,26 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/home_and_shells.dart';
+import 'services/analytics_service.dart';
 import 'state/app_state.dart';
 import 'theme/gold_theme.dart';
 import 'widgets/gv_motion.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    AnalyticsService.instance.captureError(details.exception, details.stack);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    AnalyticsService.instance.captureError(error, stack);
+    return false;
+  };
+  AnalyticsService.instance.track(AnalyticsEvent.appOpened);
   final appState = GoldVaultState();
   runApp(GoldVaultApp(state: appState));
   appState.bootstrap();

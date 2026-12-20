@@ -76,7 +76,7 @@ jobs:
           key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
           restore-keys: pub-${{ runner.os }}-
       - run: flutter pub get
-      - run: flutter build web --release --pwa-strategy=none
+      - run: flutter build web --release --pwa-strategy=none --dart-define=POSTHOG_API_KEY=${{ secrets.POSTHOG_API_KEY }} --dart-define=POSTHOG_HOST=${{ secrets.POSTHOG_HOST }}
       - uses: actions/upload-artifact@v4
         with:
           name: GoldVault-Web
@@ -121,9 +121,9 @@ jobs:
           REQUIRE_RELEASE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            flutter build apk --release --no-tree-shake-icons
+            flutter build apk --release --no-tree-shake-icons --dart-define=POSTHOG_API_KEY=${{ secrets.POSTHOG_API_KEY }} --dart-define=POSTHOG_HOST=${{ secrets.POSTHOG_HOST }}
           else
-            flutter build apk --release --no-tree-shake-icons --target-platform android-arm64
+            flutter build apk --release --no-tree-shake-icons --target-platform android-arm64 --dart-define=POSTHOG_API_KEY=${{ secrets.POSTHOG_API_KEY }} --dart-define=POSTHOG_HOST=${{ secrets.POSTHOG_HOST }}
           fi
       - name: Verify Android APK signature
         env:
@@ -164,7 +164,7 @@ jobs:
           key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
           restore-keys: pub-${{ runner.os }}-
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --dart-define=POSTHOG_API_KEY=${{ secrets.POSTHOG_API_KEY }} --dart-define=POSTHOG_HOST=${{ secrets.POSTHOG_HOST }}
       - name: Package unsigned iOS app
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -211,7 +211,7 @@ jobs:
           restore-keys: pub-${{ runner.os }}-
       - run: flutter pub get
       - name: Build macOS release app
-        run: flutter build macos --release
+        run: flutter build macos --release --dart-define=POSTHOG_API_KEY=${{ secrets.POSTHOG_API_KEY }} --dart-define=POSTHOG_HOST=${{ secrets.POSTHOG_HOST }}
       - name: Package macOS DMG installer
         run: |
           mkdir -p dist-macos dmg-stage
@@ -243,7 +243,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Build Windows release app
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=POSTHOG_API_KEY=${{ secrets.POSTHOG_API_KEY }} --dart-define=POSTHOG_HOST=${{ secrets.POSTHOG_HOST }}
       - name: Package Windows Setup EXE (Inno Setup)
         shell: pwsh
         run: |

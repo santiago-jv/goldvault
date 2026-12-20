@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models/models.dart';
+import '../services/analytics_service.dart';
 import '../state/app_state.dart';
 import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
@@ -36,7 +38,28 @@ void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Cómo se calcula', style: GVTxt.h2(c)),
+            Row(
+              children: [
+                Expanded(child: Text('Cómo se calcula', style: GVTxt.h2(c))),
+                IconButton(
+                  tooltip: 'Compartir resumen sin montos',
+                  icon: Icon(Icons.ios_share_rounded, size: 20, color: c.mut),
+                  onPressed: () {
+                    final inc = st.monthIncome + st.pendingIncomeTotal;
+                    final savedPct = inc > 0 ? ((st.monthSaving * 100) / inc).round() : 0;
+                    final spentPct = inc > 0 ? ((st.monthExpense * 100) / inc).round() : 0;
+                    final summaryText = inc > 0
+                        ? 'Mi ciclo en GoldVault ($range): $spentPct% en gastos · $savedPct% ahorrado. Claridad sobre tu dinero en https://goldvault-app.vercel.app'
+                        : 'Organizando mi ciclo financiero ($range) con GoldVault — https://goldvault-app.vercel.app';
+                    AnalyticsService.instance.track(
+                      AnalyticsEvent.recapShared,
+                      properties: {'has_income': inc > 0},
+                    );
+                    SharePlus.instance.share(ShareParams(text: summaryText));
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text('$range · ${CurrencyCode.cop.wireValue}', style: GVTxt.sm(c, color: c.mut)),
             const SizedBox(height: 18),

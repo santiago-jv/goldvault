@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/models.dart';
+import '../services/analytics_service.dart';
 import '../services/cloud_adapter.dart';
 
 export '../services/cloud_adapter.dart';
@@ -137,6 +138,7 @@ class GoldVaultState extends ChangeNotifier {
   String? displayName;
   String? avatarUrl;
   String webhookToken = '';
+  bool emailDigestEnabled = true;
 
   // Native Android state (NotificationListenerService)
   bool androidPermissionGranted = false;
@@ -746,6 +748,7 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   Future<void> googleLogin() async {
+    AnalyticsService.instance.track(AnalyticsEvent.authGoogleStarted);
     if (!await checkOnlineStatus()) return;
     if (!await _ensureSupabaseInitialized()) {
       authError = 'No se pudo conectar con el servidor de autenticación. Intenta de nuevo.';
@@ -775,6 +778,7 @@ class GoldVaultState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    AnalyticsService.instance.reset();
     try {
       if (_supabaseReady) {
         await sb.auth.signOut();
@@ -1106,6 +1110,9 @@ class GoldVaultState extends ChangeNotifier {
       if (resProf != null) {
         displayName = resProf['display_name']?.toString();
         avatarUrl = resProf['avatar']?.toString();
+        if (resProf['email_digest_enabled'] is bool) {
+          emailDigestEnabled = resProf['email_digest_enabled'] as bool;
+        }
         final dbToken = resProf['webhook_token']?.toString();
         if (dbToken != null && dbToken.isNotEmpty) {
           webhookToken = dbToken;
@@ -1123,6 +1130,17 @@ class GoldVaultState extends ChangeNotifier {
       }
 
       if (epoch != _epoch) return false;
+      final uid = session?.user.id;
+      if (uid != null && uid.isNotEmpty) {
+        AnalyticsService.instance.identify(
+          uid,
+          properties: {
+            'spaces_count': spaces.length,
+            'cycle_start_day': spaces.isNotEmpty ? curSpace.cycleStartDay : 1,
+            'email_digest_enabled': emailDigestEnabled,
+          },
+        );
+      }
       cloudSynced = true;
       if (_pendingOps.isEmpty) {
         syncError = null;
@@ -1141,12 +1159,56 @@ class GoldVaultState extends ChangeNotifier {
     }
   }
 
+  Future<void> setEmailDigestEnabled(bool enabled) async {
+    if (emailDigestEnabled == enabled) return;
+    emailDigestEnabled = enabled;
+    notifyListeners();
+    AnalyticsService.instance.track(
+      AnalyticsEvent.emailDigestToggled,
+      properties: {'enabled': enabled},
+    );
+    await pushProfile();
+  }
+
+  Future<void> submitFeedback({
+    required String category,
+    required String message,
+    String? screen,
+  }) async {
+    final token = session?.accessToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('Debes iniciar sesión para enviar comentarios.');
+    }
+    final res = await http
+        .post(
+          Uri.parse('$apiBaseUrl/api/v1/feedback'),
+          headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'category': category,
+            'message': message.trim(),
+            'app_version': AnalyticsService.appVersion,
+            'platform': AnalyticsService.platformName,
+            'screen': ?screen,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw StateError('No se pudo enviar tu mensaje (${res.statusCode}).');
+    }
+    AnalyticsService.instance.track(
+      AnalyticsEvent.feedbackSubmitted,
+      properties: {'category': category, 'screen': ?screen},
+    );
+  }
+
   Future<void> pushProfile() async {
     if (session == null) return;
     final row = {
       'user_id': session!.user.id,
       'display_name': displayName ?? userDisplayName,
       'avatar': avatarUrl,
+      'email': session!.user.email,
+      'email_digest_enabled': emailDigestEnabled,
       'webhook_token': webhookToken,
       'default_space_id': spaces.isNotEmpty ? curSpace.id : 'space_main',
       'updated_at': DateTime.now().toIso8601String(),
@@ -1169,10 +1231,15 @@ class GoldVaultState extends ChangeNotifier {
     await pushProfile();
   }
 
-  Future<void> createSpaceFromOnboarding(String tpl) async {
+  Future<void> createSpaceFromOnboarding(String tpl, {int cycleStartDay = 1}) async {
     final sp = SpaceModel.fromTemplate(tpl, first: spaces.isEmpty);
+    sp.cycleStartDay = cycleStartDay.clamp(1, 28);
     spaces[sp.id] = sp;
     curSpaceId = sp.id;
+    AnalyticsService.instance.track(
+      AnalyticsEvent.onboardingCompleted,
+      properties: {'template': tpl, 'cycle_start_day': sp.cycleStartDay},
+    );
     final epoch = _epoch;
     await pushSpaceFull(sp);
     if (epoch == _epoch) await pushProfile();
@@ -1228,6 +1295,10 @@ class GoldVaultState extends ChangeNotifier {
     sp.cycleStartDay = normalized;
     spaces[sp.id] = sp;
     _selectedYm = null;
+    AnalyticsService.instance.track(
+      AnalyticsEvent.cycleStartDayChanged,
+      properties: {'day': normalized},
+    );
     await pushSpace(sp);
   }
 
@@ -1331,6 +1402,17 @@ class GoldVaultState extends ChangeNotifier {
       movements[idx] = mv;
     } else {
       movements.add(mv);
+      AnalyticsService.instance.track(
+        AnalyticsEvent.movementCreated,
+        properties: {
+          'type': mv.type,
+          'status': mv.status,
+          'currency': mv.fx?.ccy ?? 'COP',
+          'payment_method': mv.paymentMethod,
+          'is_auto_bank': mv.autoBank != null,
+          'has_origin': (mv.account ?? '').trim().isNotEmpty,
+        },
+      );
       if (saveAsFrequent && mv.typeEnum == MovementType.expense && mv.desc.isNotEmpty) {
         final exists = curSpace.frequents.any((f) => normText(f.desc) == normText(mv.desc));
         if (!exists) {
