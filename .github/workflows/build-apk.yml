@@ -125,6 +125,32 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
+      - name: Package unsigned iOS app
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -x "$app/Runner"
+          test -f "$app/Frameworks/App.framework/App"
+          test -f "$app/Frameworks/Flutter.framework/Flutter"
+          test ! -e "$app/embedded.mobileprovision"
+          plist="$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = app.goldvault.goldvault
+          test "v$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$GITHUB_REF_NAME"
+          stage=$(mktemp -d)
+          mkdir -p "$stage/Payload" dist-ios
+          ditto --norsrc "$app" "$stage/Payload/Runner.app"
+          ipa="$PWD/dist-ios/GoldVault-iOS-unsigned.ipa"
+          (cd "$stage" && zip -qry "$ipa" Payload)
+          unzip -tq "$ipa"
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: GoldVault-iOS
+          path: dist-ios/GoldVault-iOS-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
 
   build-macos:
     name: Build macOS Desktop
@@ -259,7 +285,7 @@ jobs:
 
   release:
     name: Publish Multi-Platform Release
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, build-ios, build-macos, build-windows, deploy-web]
     runs-on: ubuntu-latest
     permissions:
@@ -268,6 +294,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: GoldVault-Android
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: GoldVault-iOS
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
@@ -284,8 +314,11 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: GoldVault ${{ github.ref_name }}
           generate_release_notes: true
+          body: |
+            **iOS** — El archivo `GoldVault-iOS-unsigned.ipa` requiere firma y un perfil de aprovisionamiento de Apple antes de instalarlo en un iPhone.
           files: |
             release-assets/GoldVault.apk
+            release-assets/GoldVault-iOS-unsigned.ipa
             release-assets/GoldVault-macOS.dmg
             release-assets/GoldVault-Setup.exe
           fail_on_unmatched_files: true
