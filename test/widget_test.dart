@@ -314,4 +314,46 @@ void main() {
     expect(state.movements.single.amount, 50000);
     expect(state.movements.single.fx!.rate, 4000);
   });
+
+  testWidgets('Home hero KPIs drill down into filtered Movs and clear stale search query', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final st = GoldVaultState()..movQuery = 'stale search';
+    addTearDown(st.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GoldTheme.build(Brightness.dark),
+        home: GoldVaultShell(state: st),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap "Gastos" in Home hero -> opens Movs filtered to expense
+    await tester.tap(find.text('Gastos').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Movimientos'), findsOneWidget);
+    expect(st.movFilter, MovementFilter.expense.wireValue);
+    expect(st.movQuery, isEmpty);
+
+    // Return to Inicio and tap "Ingresos"
+    await tester.tap(find.text('Inicio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ingresos').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Movimientos'), findsOneWidget);
+    expect(st.movFilter, MovementFilter.income.wireValue);
+
+    // Return to Inicio and tap "Ahorro"
+    await tester.tap(find.text('Inicio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ahorro').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Movimientos'), findsOneWidget);
+    expect(st.movFilter, MovementFilter.saving.wireValue);
+  });
 }

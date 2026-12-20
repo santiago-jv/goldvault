@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -33,6 +34,12 @@ class _HomeTabState extends State<HomeTab> {
   SummaryTab _summaryTab = SummaryTab.categories;
   final _summaryKey = GlobalKey();
   final _debtKey = GlobalKey();
+
+  void _openFilteredMovements(MovementFilter filter) {
+    widget.state.setMovQuery('');
+    widget.state.setMovFilter(filter.wireValue);
+    widget.onNavigateMovements?.call();
+  }
 
   void _jumpToAccounts({bool focusDebt = false}) {
     setState(() => _summaryTab = SummaryTab.accounts);
@@ -214,7 +221,7 @@ class _HomeTabState extends State<HomeTab> {
                 'Actividad reciente',
                 trailing: widget.onNavigateMovements != null
                     ? InkWell(
-                        onTap: widget.onNavigateMovements,
+                        onTap: () => _openFilteredMovements(MovementFilter.all),
                         borderRadius: BorderRadius.circular(GVRadius.pill),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -403,11 +410,38 @@ class _HomeTabState extends State<HomeTab> {
           IntrinsicHeight(
             child: Row(
               children: [
-                _inlineMetric(c, 'Ingresos', st.monthIncome, Icons.south_west_rounded, c.green),
-                VerticalDivider(width: 24, thickness: 1, color: c.line),
-                _inlineMetric(c, 'Gastos', st.monthExpense, Icons.north_east_rounded, c.red),
-                VerticalDivider(width: 24, thickness: 1, color: c.line),
-                _inlineMetric(c, 'Ahorro', st.monthSaving, Icons.savings_outlined, c.blue),
+                _inlineMetric(
+                  c,
+                  'Ingresos',
+                  st.monthIncome,
+                  Icons.south_west_rounded,
+                  c.green,
+                  onTap: widget.onNavigateMovements != null
+                      ? () => _openFilteredMovements(MovementFilter.income)
+                      : null,
+                ),
+                VerticalDivider(width: 16, thickness: 1, indent: 6, endIndent: 6, color: c.line),
+                _inlineMetric(
+                  c,
+                  'Gastos',
+                  st.monthExpense,
+                  Icons.north_east_rounded,
+                  c.red,
+                  onTap: widget.onNavigateMovements != null
+                      ? () => _openFilteredMovements(MovementFilter.expense)
+                      : null,
+                ),
+                VerticalDivider(width: 16, thickness: 1, indent: 6, endIndent: 6, color: c.line),
+                _inlineMetric(
+                  c,
+                  'Ahorro',
+                  st.monthSaving,
+                  Icons.savings_outlined,
+                  c.blue,
+                  onTap: widget.onNavigateMovements != null
+                      ? () => _openFilteredMovements(MovementFilter.saving)
+                      : null,
+                ),
               ],
             ),
           ),
@@ -445,35 +479,68 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget _inlineMetric(GVColors c, String label, int amount, IconData icon, Color iconColor) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 13, color: iconColor),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GVTxt.xs(c, color: c.mut),
+  Widget _inlineMetric(
+    GVColors c,
+    String label,
+    int amount,
+    IconData icon,
+    Color iconColor, {
+    VoidCallback? onTap,
+  }) {
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 13, color: iconColor),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GVTxt.xs(c, color: c.mut),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: GVAnimatedMoney(
-              amount: amount,
-              style: GVTxt.body(c, weight: FontWeight.w600, tabular: true),
+              ],
             ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: GVAnimatedMoney(
+                amount: amount,
+                style: GVTxt.body(c, weight: FontWeight.w600, tabular: true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (onTap == null) {
+      return Expanded(child: content);
+    }
+
+    return Expanded(
+      child: GVSpringTap(
+        pressedScale: 0.96,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: content,
           ),
-        ],
+        ),
       ),
     );
   }
