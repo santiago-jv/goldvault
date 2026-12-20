@@ -78,6 +78,13 @@ class FakeCloudAdapter implements GoldVaultCloudAdapter {
   }
 
   @override
+  Future<void> deleteSpace(String spaceId, {bool force = false}) async {
+    callLog.add('deleteSpace:$spaceId');
+    if (failWrites) throw Exception('Connection timeout');
+    remoteSpaces.remove(spaceId);
+  }
+
+  @override
   Future<void> upsertGoal(Map<String, dynamic> row) async {
     callLog.add('upsertGoal:${row['id']}');
     if (failWrites) throw Exception('Connection timeout');

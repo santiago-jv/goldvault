@@ -35,6 +35,7 @@ abstract class GoldVaultCloudAdapter {
   Future<CloudSnapshot> fetchAll();
   Future<void> upsertProfile(Map<String, dynamic> row);
   Future<void> upsertSpace(Map<String, dynamic> row);
+  Future<void> deleteSpace(String spaceId, {bool force = false});
   Future<void> upsertGoal(Map<String, dynamic> row);
   Future<void> deleteGoal(String goalId);
   Future<void> upsertMovement(Map<String, dynamic> row);
@@ -75,6 +76,11 @@ class SupabaseCloudAdapter implements GoldVaultCloudAdapter {
   @override
   Future<void> upsertSpace(Map<String, dynamic> row) async {
     await _sb.from('spaces').upsert(row, onConflict: 'user_id,id');
+  }
+
+  @override
+  Future<void> deleteSpace(String spaceId, {bool force = false}) async {
+    await _sb.from('spaces').delete().eq('id', spaceId);
   }
 
   @override
@@ -216,6 +222,17 @@ class ApiCloudAdapter implements GoldVaultCloudAdapter {
 
   @override
   Future<void> upsertSpace(Map<String, dynamic> row) => _put('spaces', row);
+
+  @override
+  Future<void> deleteSpace(String spaceId, {bool force = false}) async {
+    final q = force ? '?force=true' : '';
+    final res = await _http
+        .delete(_uri('/api/v1/spaces/${Uri.encodeComponent(spaceId)}$q'), headers: _headers())
+        .timeout(_httpTimeout);
+    if (res.statusCode == 404) return;
+    await _decodeOrThrow(res);
+  }
+
   @override
   Future<void> upsertGoal(Map<String, dynamic> row) => _put('goals', row);
   @override

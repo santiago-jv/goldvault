@@ -1197,6 +1197,30 @@ class GoldVaultState extends ChangeNotifier {
     await pushProfile();
   }
 
+  /// Deletes a financial space remotely and locally (refuses to delete the last remaining space).
+  Future<void> deleteSpace(String spaceId, {bool force = true}) async {
+    if (!spaces.containsKey(spaceId) || spaces.length <= 1) {
+      throw StateError('No puedes eliminar tu único espacio.');
+    }
+    if (session != null) {
+      await _cloud.deleteSpace(spaceId, force: force);
+    }
+    spaces.remove(spaceId);
+    movements.removeWhere((m) => m.space == spaceId);
+    accounts.removeWhere((a) => a.spaceId == spaceId);
+    creditCards.removeWhere((c) => c.spaceId == spaceId);
+    loans.removeWhere((l) => l.spaceId == spaceId);
+    recurring.removeWhere((r) => r.spaceId == spaceId);
+    if (curSpaceId == spaceId && spaces.isNotEmpty) {
+      curSpaceId = spaces.keys.first;
+      _selectedYm = null;
+    }
+    _invalidateDerivedCaches();
+    await _saveLocalCache();
+    notifyListeners();
+    if (session != null) await pushProfile();
+  }
+
   Future<void> pushSpace(SpaceModel sp) async {
     notifyListeners();
     final cache = _saveLocalCache();

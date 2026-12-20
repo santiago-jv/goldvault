@@ -16,75 +16,125 @@ void showSpacesSheet(BuildContext context, GoldVaultState state) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4.5,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: c.lineStrong,
-                  borderRadius: BorderRadius.circular(GVRadius.pill),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheetState) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4.5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: c.lineStrong,
+                    borderRadius: BorderRadius.circular(GVRadius.pill),
+                  ),
                 ),
               ),
-            ),
-            Text('Tus espacios', style: GVTxt.h2(c)),
-            const SizedBox(height: 12),
-            ...state.spaces.values.map((sp) {
-              final isCurrent = sp.id == state.curSpace.id;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: GVCard(
-                  radius: GVRadius.control,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  color: isCurrent ? c.acc.withValues(alpha: 0.10) : c.card2,
-                  borderColor: isCurrent ? c.acc.withValues(alpha: 0.45) : c.line,
-                  onTap: () {
-                    state.switchSpace(sp.id);
-                    Navigator.pop(ctx);
-                  },
-                  child: Row(
-                    children: [
-                      Text(sp.emoji, style: const TextStyle(fontSize: 20)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(sp.name, style: GVTxt.body(c, weight: FontWeight.w600)),
-                      ),
-                      if (isCurrent) GVPillBadge(label: 'Actual', color: c.acc),
-                    ],
+              Text('Tus espacios', style: GVTxt.h2(c)),
+              const SizedBox(height: 12),
+              ...state.spaces.values.map((sp) {
+                final isCurrent = sp.id == state.curSpace.id;
+                final canDelete = state.spaces.length > 1;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GVCard(
+                    radius: GVRadius.control,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    color: isCurrent ? c.acc.withValues(alpha: 0.10) : c.card2,
+                    borderColor: isCurrent ? c.acc.withValues(alpha: 0.45) : c.line,
+                    onTap: () {
+                      state.switchSpace(sp.id);
+                      Navigator.pop(ctx);
+                    },
+                    child: Row(
+                      children: [
+                        Text(sp.emoji, style: const TextStyle(fontSize: 20)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            sp.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GVTxt.body(c, weight: FontWeight.w600),
+                          ),
+                        ),
+                        if (isCurrent) GVPillBadge(label: 'Actual', color: c.acc),
+                        if (canDelete) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Eliminar espacio',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.delete_outline_rounded, size: 19, color: c.red),
+                            onPressed: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: ctx,
+                                builder: (dialogCtx) => AlertDialog(
+                                  backgroundColor: c.card,
+                                  title: Text('¿Eliminar «${sp.name}»?', style: GVTxt.h3(c)),
+                                  content: Text(
+                                    'Se eliminará este espacio y todos los registros asociados. Esta acción no se puede deshacer.',
+                                    style: GVTxt.sm(c),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialogCtx, false),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialogCtx, true),
+                                      child: Text('Eliminar', style: TextStyle(color: c.red)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed != true) return;
+                              try {
+                                await state.deleteSpace(sp.id, force: true);
+                                if (ctx.mounted) setSheetState(() {});
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(content: Text('No se pudo eliminar el espacio: $e')),
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            }),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: GVTextField(
-                    controller: nameCtrl,
-                    hintText: 'Nuevo espacio (ej: Negocio, Viaje)',
+                );
+              }),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: GVTextField(
+                      controller: nameCtrl,
+                      hintText: 'Nuevo espacio (ej: Negocio, Viaje)',
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                GVPillButton(
-                  label: 'Crear',
-                  fullWidth: false,
-                  compact: true,
-                  onPressed: () {
-                    if (nameCtrl.text.trim().isEmpty) return;
-                    state.createNewSpace(nameCtrl.text.trim(), '💼');
-                    Navigator.pop(ctx);
-                  },
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 10),
+                  GVPillButton(
+                    label: 'Crear',
+                    fullWidth: false,
+                    compact: true,
+                    onPressed: () {
+                      if (nameCtrl.text.trim().isEmpty) return;
+                      state.createNewSpace(nameCtrl.text.trim(), '💼');
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
