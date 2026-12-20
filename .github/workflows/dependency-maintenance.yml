@@ -1,7 +1,7 @@
 name: Dependency maintenance
 on:
   push:
-    branches: [maintenance/security-check-20261220]
+    branches: [maintenance/npm-audit-20261220]
     paths: ['.github/workflows/dependency-maintenance.yml']
 permissions:
   contents: read
