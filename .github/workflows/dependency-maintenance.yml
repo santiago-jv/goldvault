@@ -1,0 +1,47 @@
+name: Dependency maintenance
+on:
+  push:
+    branches: [maintenance/security-check-20261220]
+    paths: ['.github/workflows/dependency-maintenance.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+      - name: Review dependency versions
+        shell: bash
+        run: |
+          flutter pub get
+          python3 - <<'PY'
+          import json, urllib.request, time
+          def scan(label, eco, pairs):
+              q = [{'package': {'ecosystem':eco,'name':n}, 'version':v} for n,v in pairs if v]
+              assert q, label
+              req=urllib.request.Request('https://api.osv.dev/v1/querybatch',json.dumps({'queries':q}).encode(),{'Content-Type':'application/json'})
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(req,timeout=60) as res:
+                          out=json.load(res)['results']
+                      break
+                  except Exception:
+                      if i==2: raise
+                      time.sleep(3)
+              assert len(out)==len(q)
+              print('TOTAL', label, len(q), sum(bool(r.get('vulns')) for r in out))
+              for p,r in zip(q,out):
+                  if r.get('vulns'):
+                      print('AUDIT',label,p['package']['name'],p['version'],','.join(v['id'] for v in r['vulns']))
+          
+          import re
+          p=re.findall(r'^  ([\w-]+):\n(?:    .*?\n)*?    source: hosted\n    version: "(.+?)"',open('pubspec.lock').read(),re.M)
+          scan("goldvault","Pub",p)
+          PY
