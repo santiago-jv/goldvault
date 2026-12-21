@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 import '../services/analytics_service.dart';
 import '../services/cloud_adapter.dart';
+import '../services/web_push_bridge.dart';
 
 export '../services/cloud_adapter.dart';
 
@@ -139,6 +140,11 @@ class GoldVaultState extends ChangeNotifier {
   String? avatarUrl;
   String webhookToken = '';
   bool emailDigestEnabled = true;
+  bool webPushEnabled = false;
+  bool webPushBusy = false;
+
+  bool get supportsWebPush => WebPushBridge.isSupported;
+  bool get needsIosHomeScreenForPush => WebPushBridge.isIosNonStandalone;
 
   // Native Android state (NotificationListenerService)
   bool androidPermissionGranted = false;
@@ -1132,6 +1138,7 @@ class GoldVaultState extends ChangeNotifier {
       if (epoch != _epoch) return false;
       final uid = session?.user.id;
       if (uid != null && uid.isNotEmpty) {
+        unawaited(refreshWebPushStatus());
         AnalyticsService.instance.identify(
           uid,
           properties: {
@@ -1168,6 +1175,95 @@ class GoldVaultState extends ChangeNotifier {
       properties: {'enabled': enabled},
     );
     await pushProfile();
+  }
+
+  Future<void> refreshWebPushStatus() async {
+    if (!supportsWebPush) return;
+    final sub = await WebPushBridge.getExistingSubscription();
+    final next = sub != null;
+    if (webPushEnabled != next) {
+      webPushEnabled = next;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setWebPushEnabled(bool enabled) async {
+    if (webPushBusy) return;
+    final token = session?.accessToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('Debes iniciar sesión para configurar notificaciones.');
+    }
+    webPushBusy = true;
+    notifyListeners();
+    try {
+      if (!enabled) {
+        final endpoint = await WebPushBridge.unsubscribe();
+        final uri = endpoint != null && endpoint.isNotEmpty
+            ? Uri.parse(
+                '$apiBaseUrl/api/v1/push/subscriptions?endpoint=${Uri.encodeQueryComponent(endpoint)}',
+              )
+            : Uri.parse('$apiBaseUrl/api/v1/push/subscriptions');
+        await http
+            .delete(uri, headers: {'Authorization': 'Bearer $token'})
+            .timeout(const Duration(seconds: 10));
+        webPushEnabled = false;
+        return;
+      }
+
+      final cfgRes = await http
+          .get(Uri.parse('$apiBaseUrl/api/v1/push/config'))
+          .timeout(const Duration(seconds: 10));
+      if (cfgRes.statusCode < 200 || cfgRes.statusCode >= 300) {
+        throw StateError('No se pudo consultar la configuración de notificaciones.');
+      }
+      final cfg = jsonDecode(cfgRes.body) as Map<String, dynamic>;
+      final vapidKey = (cfg['vapid_public_key'] ?? '').toString().trim();
+      if (cfg['enabled'] != true || vapidKey.isEmpty) {
+        throw StateError('Las claves VAPID de push aún no están configuradas en el servidor.');
+      }
+      final sub = await WebPushBridge.subscribe(vapidKey);
+      if (sub == null) {
+        throw StateError('No se pudo activar la suscripción push en este navegador.');
+      }
+      final regRes = await http
+          .post(
+            Uri.parse('$apiBaseUrl/api/v1/push/subscriptions'),
+            headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'kind': 'web_push',
+              'endpoint': sub.endpoint,
+              'p256dh': sub.p256dh,
+              'auth': sub.auth,
+              'platform': AnalyticsService.platformName,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (regRes.statusCode < 200 || regRes.statusCode >= 300) {
+        throw StateError('No se pudo guardar la suscripción push (${regRes.statusCode}).');
+      }
+      webPushEnabled = true;
+    } finally {
+      webPushBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<int> sendTestPush() async {
+    final token = session?.accessToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('Debes iniciar sesión para probar notificaciones.');
+    }
+    final res = await http
+        .post(
+          Uri.parse('$apiBaseUrl/api/v1/push/test'),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw StateError('No se pudo enviar la notificación de prueba (${res.statusCode}).');
+    }
+    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+    return (decoded['sent_count'] as num?)?.toInt() ?? 0;
   }
 
   Future<void> submitFeedback({

@@ -386,6 +386,72 @@
       // Fallback cleanup if the event fires before listener or takes too long
       setTimeout(dismissWebSplash, 6000);
 
+      // Dedicated Web Push helpers (VAPID, RFC 8291/8292)
+      function _urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) {
+          outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+      }
+
+      function _serializeSub(sub) {
+        if (!sub) return null;
+        const j = sub.toJSON ? sub.toJSON() : {};
+        const keys = j.keys || {};
+        if (!j.endpoint || !keys.p256dh || !keys.auth) return null;
+        return JSON.stringify({ endpoint: j.endpoint, p256dh: keys.p256dh, auth: keys.auth });
+      }
+
+      window.gvPushIsIosNonStandalone = function() {
+        const ua = navigator.userAgent || '';
+        const isIos = /iPhone|iPad|iPod/i.test(ua);
+        const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        return isIos && !standalone;
+      };
+
+      window.gvPushIsSupported = function() {
+        return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+      };
+
+      window.gvPushGetExisting = async function() {
+        if (!window.gvPushIsSupported()) return null;
+        const reg = await navigator.serviceWorker.getRegistration('/push-sw.js');
+        if (!reg) return null;
+        const sub = await reg.pushManager.getSubscription();
+        return _serializeSub(sub);
+      };
+
+      window.gvPushSubscribe = async function(vapidPublicKey) {
+        if (!window.gvPushIsSupported()) throw new Error('Este navegador no soporta notificaciones push.');
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error('Permiso de notificaciones denegado.');
+        const reg = await navigator.serviceWorker.register('/push-sw.js', { scope: '/' });
+        await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: _urlBase64ToUint8Array(vapidPublicKey),
+          });
+        }
+        return _serializeSub(sub);
+      };
+
+      window.gvPushUnsubscribe = async function() {
+        if (!window.gvPushIsSupported()) return null;
+        const reg = await navigator.serviceWorker.getRegistration('/push-sw.js');
+        if (!reg) return null;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return null;
+        const ep = sub.endpoint || null;
+        await sub.unsubscribe();
+        return ep;
+      };
+
       const script = document.createElement('script');
       script.src = 'flutter_bootstrap.js';
       script.async = true;

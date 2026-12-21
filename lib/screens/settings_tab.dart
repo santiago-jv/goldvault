@@ -150,6 +150,100 @@ class SettingsTab extends StatelessWidget {
                   ),
                 ],
               ),
+              if (state.supportsWebPush || state.needsIosHomeScreenForPush) ...[
+                const SizedBox(height: 10),
+                Divider(height: 1, color: c.line),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.notifications_none_rounded, size: 17, color: c.mut),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Notificaciones push',
+                            style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                          ),
+                          Text(
+                            state.needsIosHomeScreenForPush
+                                ? 'En iPhone, toca Compartir → Agregar a inicio para activar push'
+                                : 'Alertas de cuotas y resumen en este dispositivo',
+                            style: GVTxt.xs(c, color: c.mut),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (state.supportsWebPush)
+                      Switch.adaptive(
+                        value: state.webPushEnabled,
+                        activeTrackColor: c.acc,
+                        onChanged: state.webPushBusy
+                            ? null
+                            : (v) async {
+                                try {
+                                  await state.setWebPushEnabled(v);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          v
+                                              ? 'Notificaciones push activadas en este dispositivo.'
+                                              : 'Notificaciones push desactivadas.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(SnackBar(content: Text('$e')));
+                                  }
+                                }
+                              },
+                      ),
+                  ],
+                ),
+                if (state.webPushEnabled) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: Icon(Icons.send_rounded, size: 14, color: c.blue),
+                      label: Text(
+                        'Enviar notificación de prueba',
+                        style: GVTxt.xs(c, weight: FontWeight.w600, color: c.blue),
+                      ),
+                      onPressed: () async {
+                        try {
+                          final sent = await state.sendTestPush();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  sent > 0
+                                      ? 'Notificación de prueba enviada.'
+                                      : 'No hay dispositivos suscritos activos.',
+                                ),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(SnackBar(content: Text('$e')));
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
         ),
