@@ -407,6 +407,7 @@ class SettingsTab extends StatelessWidget {
     final msgCtrl = TextEditingController();
     var category = 'idea';
     var sending = false;
+    String? errorMsg;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -415,7 +416,7 @@ class SettingsTab extends StatelessWidget {
       showDragHandle: true,
       constraints: const BoxConstraints(maxWidth: 520),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
+        builder: (ctx, setModal) => SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -456,6 +457,9 @@ class SettingsTab extends StatelessWidget {
                 controller: msgCtrl,
                 maxLines: 4,
                 minLines: 3,
+                onChanged: (_) {
+                  if (errorMsg != null) setModal(() => errorMsg = null);
+                },
                 style: GVTxt.sm(c, color: c.txt),
                 decoration: InputDecoration(
                   hintText: 'Cuéntanos qué mejorarías o qué ocurrió…',
@@ -472,15 +476,29 @@ class SettingsTab extends StatelessWidget {
                   ),
                 ),
               ),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  errorMsg!,
+                  style: GVTxt.xs(c, color: c.red, weight: FontWeight.w600),
+                ),
+              ],
               const SizedBox(height: 16),
               GVPillButton(
                 label: sending ? 'Enviando…' : 'Enviar',
                 onPressed: sending
                     ? null
                     : () async {
+                        FocusScope.of(ctx).unfocus();
                         final text = msgCtrl.text.trim();
-                        if (text.length < 3) return;
-                        setModal(() => sending = true);
+                        if (text.length < 3) {
+                          setModal(() => errorMsg = 'Escribe al menos 3 caracteres.');
+                          return;
+                        }
+                        setModal(() {
+                          sending = true;
+                          errorMsg = null;
+                        });
                         try {
                           await state.submitFeedback(
                             category: category,
@@ -489,14 +507,18 @@ class SettingsTab extends StatelessWidget {
                           );
                           if (ctx.mounted) {
                             Navigator.pop(ctx);
+                          }
+                          if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text('¡Gracias! Recibimos tu comentario.')),
                             );
                           }
                         } catch (e) {
                           if (ctx.mounted) {
-                            setModal(() => sending = false);
-                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('$e')));
+                            setModal(() {
+                              sending = false;
+                              errorMsg = e.toString().replaceFirst('Bad state: ', '');
+                            });
                           }
                         }
                       },

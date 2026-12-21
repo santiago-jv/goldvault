@@ -460,4 +460,40 @@ void main() {
     svc.reset();
     expect(svc.distinctId, startsWith('anon_'));
   });
+
+  testWidgets('Settings feedback button opens sheet and validates short messages inline', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final st = GoldVaultState();
+    addTearDown(st.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: GoldTheme.build(Brightness.dark),
+        home: GoldVaultShell(state: st),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Enviar comentarios'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Enviar comentarios'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enviar'), findsOneWidget);
+
+    await tester.tap(find.text('Enviar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Escribe al menos 3 caracteres.'), findsOneWidget);
+  });
 }

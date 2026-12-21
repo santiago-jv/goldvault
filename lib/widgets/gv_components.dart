@@ -162,37 +162,47 @@ class GVPillButton extends StatelessWidget {
     final button = Material(
       color: onPressed == null ? bg.withValues(alpha: 0.45) : bg,
       shape: StadiumBorder(side: border != null ? BorderSide(color: border) : BorderSide.none),
-      child: InkWell(
-        onTap: onPressed,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 22, vertical: compact ? 10 : 14),
-          child: Row(
-            mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 8)],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style:
-                      (compact
-                              ? GVTxt.sm(c, weight: FontWeight.w600, color: fg)
-                              : GVTxt.body(c, weight: FontWeight.w600, color: fg))
-                          .copyWith(letterSpacing: -0.15),
-                ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 22, vertical: compact ? 10 : 14),
+        child: Row(
+          mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 8)],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style:
+                    (compact
+                            ? GVTxt.sm(c, weight: FontWeight.w600, color: fg)
+                            : GVTxt.body(c, weight: FontWeight.w600, color: fg))
+                        .copyWith(letterSpacing: -0.15),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
 
-    final wrapped = GVSpringTap(enabled: onPressed != null, pressedScale: 0.97, child: button);
-    return fullWidth ? SizedBox(width: double.infinity, child: wrapped) : wrapped;
+    final interactive = Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      child: MouseRegion(
+        cursor: onPressed != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: GVSpringTap(
+          enabled: onPressed != null,
+          onTap: onPressed,
+          pressedScale: 0.97,
+          haptic: true,
+          child: button,
+        ),
+      ),
+    );
+    return fullWidth ? SizedBox(width: double.infinity, child: interactive) : interactive;
   }
 }
 
