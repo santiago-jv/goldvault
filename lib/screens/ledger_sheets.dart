@@ -153,8 +153,10 @@ void showAccountEditorSheet(
               : editing.annualRate!.toString())
         : '',
   );
+  final notesCtrl = TextEditingController(text: editing?.notes ?? '');
   var acctType = editing?.typeEnum ?? AccountType.bank;
   var currency = editing?.currencyEnum ?? CurrencyCode.cop;
+  var excluded = editing?.excluded ?? false;
   var saving = false;
 
   showModalBottomSheet<void>(
@@ -227,6 +229,36 @@ void showAccountEditorSheet(
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   ),
                 ],
+                const SizedBox(height: 12),
+                GVTextField(
+                  controller: notesCtrl,
+                  hintText: 'Nota (opcional, ej: dinero de un tercero)',
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Excluir del total líquido',
+                            style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                          ),
+                          Text(
+                            'Útil si guardas dinero que no es tuyo',
+                            style: GVTxt.xs(c, color: c.mut),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: excluded,
+                      activeTrackColor: c.acc,
+                      onChanged: (v) => setSheetState(() => excluded = v),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 18),
                 GVPillButton(
                   label: saving
@@ -249,6 +281,7 @@ void showAccountEditorSheet(
                           final rate = rawRate.isNotEmpty
                               ? double.tryParse(rawRate.replaceAll(',', '.'))
                               : null;
+                          final rawNotes = notesCtrl.text.trim();
                           setSheetState(() => saving = true);
                           try {
                             if (editing == null) {
@@ -260,6 +293,8 @@ void showAccountEditorSheet(
                                 annualRate: (rate != null && rate >= 0 && rate <= 100)
                                     ? rate
                                     : null,
+                                excluded: excluded,
+                                notes: rawNotes.isNotEmpty ? rawNotes : null,
                               );
                             } else {
                               await st.updateAccount(
@@ -272,6 +307,9 @@ void showAccountEditorSheet(
                                     ? rate
                                     : null,
                                 clearAnnualRate: acctType.supportsYield && rawRate.isEmpty,
+                                excluded: excluded,
+                                notes: rawNotes.isNotEmpty ? rawNotes : null,
+                                clearNotes: rawNotes.isEmpty,
                               );
                             }
                             if (sheetCtx.mounted) Navigator.pop(sheetCtx);
@@ -295,6 +333,7 @@ void showAccountEditorSheet(
     nameCtrl.dispose();
     balCtrl.dispose();
     rateCtrl.dispose();
+    notesCtrl.dispose();
   });
 }
 

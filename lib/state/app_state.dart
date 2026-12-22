@@ -370,6 +370,7 @@ class GoldVaultState extends ChangeNotifier {
   int get totalLiquidBalanceCop {
     var total = 0.0;
     for (final a in spaceAccounts) {
+      if (a.excluded) continue;
       total += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
     }
     return total.round();
@@ -378,6 +379,7 @@ class GoldVaultState extends ChangeNotifier {
   int get pocketsBalanceCop {
     var total = 0.0;
     for (final a in spaceAccounts) {
+      if (a.excluded) continue;
       if (a.typeEnum == AccountType.pocket) {
         total += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
       }
@@ -388,6 +390,7 @@ class GoldVaultState extends ChangeNotifier {
   int get savingsBalanceCop {
     var total = 0.0;
     for (final a in spaceAccounts) {
+      if (a.excluded) continue;
       if (a.typeEnum.isSavingsLike) {
         total += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
       }
@@ -422,9 +425,35 @@ class GoldVaultState extends ChangeNotifier {
           .toList()
         ..sort((a, b) => b.date.compareTo(a.date));
 
-  int goalSaved(String goalId) => spaceMovements
-      .where((m) => m.typeEnum == MovementType.saving && m.goalId == goalId && m.statusEnum.isPaid)
-      .fold(0, (a, x) => a + x.amount);
+  int goalSaved(String goalId) {
+    GoalItem? goal;
+    for (final g in curSpace.goals) {
+      if (g.id == goalId) {
+        goal = g;
+        break;
+      }
+    }
+    if (goal != null) {
+      final linkedRef = (goal.linkedAccountId ?? '').trim();
+      if (linkedRef.isNotEmpty) {
+        final normRef = normText(linkedRef);
+        for (final a in spaceAccounts) {
+          if (a.id == linkedRef || normText(a.name) == normRef) {
+            final bal = a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
+            return bal < 0 ? 0 : bal.round();
+          }
+        }
+      }
+      if (goal.savedOverride != null) {
+        return goal.savedOverride! < 0 ? 0 : goal.savedOverride!.round();
+      }
+    }
+    return spaceMovements
+        .where(
+          (m) => m.typeEnum == MovementType.saving && m.goalId == goalId && m.statusEnum.isPaid,
+        )
+        .fold(0, (a, x) => a + x.amount);
+  }
 
   int goalPending(String goalId) => spaceMovements
       .where(
@@ -1428,6 +1457,8 @@ class GoldVaultState extends ChangeNotifier {
       'space_id': spaceId,
       'name': g.name,
       'target': g.target,
+      'saved': ?g.savedOverride,
+      'linked_account_id': ?g.linkedAccountId,
       'achieved_at': g.achievedAt,
       'updated_at': DateTime.now().toIso8601String(),
     };
@@ -1850,12 +1881,16 @@ class GoldVaultState extends ChangeNotifier {
     String currency = 'COP',
     double balance = 0.0,
     double? annualRate,
+    bool excluded = false,
+    String? notes,
     String? spaceId,
   }) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) {
       throw ArgumentError('El nombre de la cuenta es obligatorio.');
     }
+    final cleanNotes = notes?.trim();
+    final effectiveNotes = (cleanNotes != null && cleanNotes.isNotEmpty) ? cleanNotes : null;
     final targetSpaceId = spaceId ?? curSpace.id;
     if (session == null) {
       final local = AccountItem(
@@ -1866,6 +1901,8 @@ class GoldVaultState extends ChangeNotifier {
         currency: currency.toUpperCase(),
         balance: balance,
         annualRate: annualRate,
+        excluded: excluded,
+        notes: effectiveNotes,
         balanceAsOf: todayIso(),
       );
       accounts = [...accounts.where((a) => a.id != local.id), local];
@@ -1887,6 +1924,8 @@ class GoldVaultState extends ChangeNotifier {
             'currency': currency.toUpperCase(),
             'balance': balance,
             'annual_rate': ?annualRate,
+            'excluded': excluded,
+            'notes': ?effectiveNotes,
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -1899,7 +1938,7 @@ class GoldVaultState extends ChangeNotifier {
     return raw is Map ? AccountItem.fromJson(Map<String, dynamic>.from(raw)) : null;
   }
 
-  /// Updates an account or pocket (name, type, balance, currency, annual_rate) via goldvault-api.
+  /// Updates an account or pocket (name, type, balance, currency, annual_rate, excluded, notes) via goldvault-api.
   Future<void> updateAccount({
     required String accountId,
     String? name,
@@ -1908,9 +1947,13 @@ class GoldVaultState extends ChangeNotifier {
     String? currency,
     double? annualRate,
     bool clearAnnualRate = false,
+    bool? excluded,
+    String? notes,
+    bool clearNotes = false,
     String? spaceId,
   }) async {
     if (session == null) return;
+    final cleanNotes = notes?.trim();
     final body = <String, dynamic>{
       'space_id': ?spaceId,
       'name': ?name,
@@ -1918,6 +1961,8 @@ class GoldVaultState extends ChangeNotifier {
       'balance': ?balance,
       'currency': ?currency,
       if (clearAnnualRate) 'annual_rate': null else 'annual_rate': ?annualRate,
+      'excluded': ?excluded,
+      if (clearNotes) 'notes': null else 'notes': ?cleanNotes,
     };
     if (body.isEmpty) return;
     final id = Uri.encodeComponent(accountId);

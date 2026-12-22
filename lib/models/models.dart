@@ -213,14 +213,27 @@ class GoalItem {
   String id;
   String name;
   int target;
+  double? savedOverride;
+  String? linkedAccountId;
   String? achievedAt;
 
-  GoalItem({required this.id, required this.name, required this.target, this.achievedAt});
+  GoalItem({
+    required this.id,
+    required this.name,
+    required this.target,
+    this.savedOverride,
+    this.linkedAccountId,
+    this.achievedAt,
+  });
 
   factory GoalItem.fromJson(Map<String, dynamic> j) => GoalItem(
     id: (j['id'] ?? genId('goal')).toString(),
     name: (j['name'] ?? 'Meta').toString(),
     target: (num.tryParse(j['target']?.toString() ?? '0') ?? 0).round(),
+    savedOverride: (j['saved_override'] ?? j['saved']) != null
+        ? double.tryParse((j['saved_override'] ?? j['saved']).toString())
+        : null,
+    linkedAccountId: j['linked_account_id']?.toString() ?? j['linkedAccountId']?.toString(),
     achievedAt: j['achievedAt']?.toString() ?? j['achieved_at']?.toString(),
   );
 
@@ -228,6 +241,8 @@ class GoalItem {
     'id': id,
     'name': name,
     'target': target,
+    'saved_override': ?savedOverride,
+    'linked_account_id': ?linkedAccountId,
     'achievedAt': achievedAt,
   };
 }
@@ -285,6 +300,8 @@ class AccountItem {
   final String currency; // 'COP' | 'USD'
   final double balance;
   final double? annualRate;
+  final bool excluded;
+  final String? notes;
   final String? balanceAsOf;
 
   const AccountItem({
@@ -295,6 +312,8 @@ class AccountItem {
     required this.currency,
     required this.balance,
     this.annualRate,
+    this.excluded = false,
+    this.notes,
     this.balanceAsOf,
   });
 
@@ -317,6 +336,8 @@ class AccountItem {
     String? currency,
     double? balance,
     double? annualRate,
+    bool? excluded,
+    String? notes,
     String? balanceAsOf,
   }) => AccountItem(
     id: id ?? this.id,
@@ -326,6 +347,8 @@ class AccountItem {
     currency: currency ?? this.currency,
     balance: balance ?? this.balance,
     annualRate: annualRate ?? this.annualRate,
+    excluded: excluded ?? this.excluded,
+    notes: notes ?? this.notes,
     balanceAsOf: balanceAsOf ?? this.balanceAsOf,
   );
 
@@ -339,6 +362,8 @@ class AccountItem {
     annualRate: (j['annual_rate'] ?? j['yield_rate']) != null
         ? double.tryParse((j['annual_rate'] ?? j['yield_rate']).toString())
         : null,
+    excluded: j['excluded'] == true,
+    notes: j['notes']?.toString(),
     balanceAsOf: j['balance_as_of']?.toString(),
   );
 
@@ -350,6 +375,8 @@ class AccountItem {
     'currency': currency,
     'balance': balance,
     'annual_rate': annualRate,
+    'excluded': excluded,
+    'notes': notes,
     'balance_as_of': balanceAsOf,
   };
 }

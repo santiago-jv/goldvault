@@ -496,4 +496,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Escribe al menos 3 caracteres.'), findsOneWidget);
   });
+
+  test(
+    'Excluded accounts are omitted from liquid/savings totals and goals support manual/linked',
+    () {
+      final st = GoldVaultState();
+      final sp = SpaceModel.fromTemplate('complete', first: true);
+      st.spaces[sp.id] = sp;
+      st.accounts = [
+        AccountItem(
+          id: 'acc_nu',
+          spaceId: sp.id,
+          name: 'Nu Bank',
+          type: 'bank',
+          currency: 'COP',
+          balance: 1000000,
+        ),
+        AccountItem(
+          id: 'acc_viena',
+          spaceId: sp.id,
+          name: 'Cajita Viena',
+          type: 'savings',
+          currency: 'COP',
+          balance: 510000,
+          excluded: true,
+          notes: 'Plata de Viena',
+        ),
+      ];
+      expect(st.totalLiquidBalanceCop, 1000000);
+      expect(st.savingsBalanceCop, 0);
+
+      sp.goals = [
+        GoalItem(id: 'g_manual', name: 'Viaje', target: 1000000, savedOverride: 500000),
+        GoalItem(id: 'g_linked', name: 'Viena', target: 510000, linkedAccountId: 'acc_viena'),
+      ];
+      expect(st.goalSaved('g_manual'), 500000);
+      expect(st.goalSaved('g_linked'), 510000);
+    },
+  );
 }
