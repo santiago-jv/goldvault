@@ -66,7 +66,7 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
     final st = widget.state;
-    final pend = st.pendingMovements;
+    final pend = st.hasRealAccountBalances ? st.allPendingExpenseMovements : st.pendingMovements;
     final pendingIncome = st.pendingIncomeMovements.take(4).toList();
 
     // Keep only the four newest paid rows. Never sort the entire ledger on a rebuild.
@@ -185,7 +185,12 @@ class _HomeTabState extends State<HomeTab> {
                 c,
                 'Pendiente por pagar',
                 trailing: GVPillBadge(
-                  label: formatMoney(st.pendingExpenseTotal + st.scheduledLoanPaymentsTotal),
+                  label: formatMoney(
+                    (st.hasRealAccountBalances
+                            ? st.allPendingExpenseTotal
+                            : st.pendingExpenseTotal) +
+                        st.scheduledLoanPaymentsTotal,
+                  ),
                   color: c.amber,
                 ),
               ),
@@ -206,12 +211,12 @@ class _HomeTabState extends State<HomeTab> {
                         showDiv,
                       );
                     }),
-                    ...pend.take(4).toList().asMap().entries.map((entry) {
+                    ...pend.take(6).toList().asMap().entries.map((entry) {
                       return GVMovementRow(
                         state: st,
                         movement: entry.value,
                         onTap: () => widget.onOpenSheet(editing: entry.value),
-                        showDivider: entry.key < pend.take(4).length - 1,
+                        showDivider: entry.key < pend.take(6).length - 1,
                       );
                     }),
                   ],
@@ -396,7 +401,9 @@ class _HomeTabState extends State<HomeTab> {
               ).copyWith(fontSize: 42, letterSpacing: -1.6),
             ),
           ),
-          if (st.scheduledLoanPaymentsTotal > 0 || st.pendingExpenseTotal > 0) ...[
+          if (st.scheduledLoanPaymentsTotal > 0 ||
+              st.allPendingExpenseTotal > 0 ||
+              (st.hasRealAccountBalances && st.creditCardsDebtCop > 0)) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -407,10 +414,19 @@ class _HomeTabState extends State<HomeTab> {
                     label: 'Cuota crédito ${formatMoney(st.scheduledLoanPaymentsTotal)}',
                     color: c.amber,
                   ),
-                if (st.pendingExpenseTotal > 0)
+                if ((st.hasRealAccountBalances
+                        ? st.allPendingExpenseTotal
+                        : st.pendingExpenseTotal) >
+                    0)
                   GVPillBadge(
-                    label: 'Pendientes ${formatMoney(st.pendingExpenseTotal)}',
+                    label:
+                        'Pendientes ${formatMoney(st.hasRealAccountBalances ? st.allPendingExpenseTotal : st.pendingExpenseTotal)}',
                     color: c.blue,
+                  ),
+                if (st.hasRealAccountBalances && st.creditCardsDebtCop > 0)
+                  GVPillBadge(
+                    label: 'Tarjetas ${formatMoney(st.creditCardsDebtCop)}',
+                    color: c.red,
                   ),
               ],
             ),
@@ -937,7 +953,9 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Widget _buildLedgerSnapshot(GVColors c, GoldVaultState st) {
-    final activeCount = st.spaceAccounts.where((a) => a.balance.abs() > 0.005).length;
+    final activeCount = st.spaceAccounts
+        .where((a) => !a.excluded && a.balance.abs() > 0.005)
+        .length;
     final savingsCop = st.savingsBalanceCop;
     final liquidSubtitle = savingsCop > 0 && activeCount > 0
         ? '$activeCount ${activeCount == 1 ? 'cuenta' : 'cuentas'} · Ahorro ${_shortCop(savingsCop)}'

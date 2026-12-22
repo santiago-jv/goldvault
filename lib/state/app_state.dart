@@ -418,6 +418,22 @@ class GoldVaultState extends ChangeNotifier {
     return total.round();
   }
 
+  /// All open pending expenses (in-cycle + upcoming after cutoff), sorted by date ascending.
+  List<MovementModel> get allPendingExpenseMovements {
+    final start = cycleFrom;
+    final list =
+        spaceMovements
+            .where(
+              (m) =>
+                  m.typeEnum == MovementType.expense &&
+                  m.statusEnum.isOpenPending &&
+                  m.date.compareTo(start) >= 0,
+            )
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+    return list;
+  }
+
   /// Open pending expenses dated after the active cycle end (so upcoming bills never disappear).
   int get upcomingPendingExpenseTotal {
     final end = cycleTo;
@@ -441,13 +457,23 @@ class GoldVaultState extends ChangeNotifier {
 
   bool get hasRealAccountBalances => spaceAccounts.any((a) => !a.excluded && a.balance != 0);
 
-  /// Real spendable money right now: liquid non-savings bank balances minus all open pending
-  /// expenses (in-cycle + upcoming after cutoff), scheduled loan installments, and credit card debt.
-  int get realAvailableCop =>
-      (totalLiquidBalanceCop - savingsBalanceCop) -
-      allPendingExpenseTotal -
-      scheduledLoanPaymentsTotal -
-      creditCardsDebtCop;
+  /// Real spendable money right now: matches GET /api/v1/summary `real_available` to the peso.
+  int get realAvailableCop {
+    var liquidNonSavings = 0.0;
+    for (final a in spaceAccounts) {
+      if (a.excluded || a.typeEnum.isSavingsLike) continue;
+      liquidNonSavings += a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
+    }
+    var cardsDebt = 0.0;
+    for (final c in spaceCreditCards) {
+      if (c.currentBalance <= 0) continue;
+      cardsDebt += c.currencyEnum == CurrencyCode.usd
+          ? c.currentBalance * fxRate
+          : c.currentBalance;
+    }
+    return (liquidNonSavings - allPendingExpenseTotal - scheduledLoanPaymentsTotal - cardsDebt)
+        .round();
+  }
 
   int get heroPrimaryAmount => hasRealAccountBalances ? realAvailableCop : monthProjectedFreeCash;
 
