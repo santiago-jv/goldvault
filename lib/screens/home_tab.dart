@@ -367,9 +367,13 @@ class _HomeTabState extends State<HomeTab> {
                   children: [
                     Flexible(
                       child: Text(
-                        st.usesCustomCycle
-                            ? 'Libre al cierre (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
-                            : 'Libre este mes',
+                        st.hasRealAccountBalances
+                            ? (st.usesCustomCycle
+                                  ? 'Disponible real (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
+                                  : 'Disponible real')
+                            : (st.usesCustomCycle
+                                  ? 'Libre al cierre (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
+                                  : 'Libre este mes'),
                         style: GVTxt.sm(c, weight: FontWeight.w500, color: c.mut),
                       ),
                     ),
@@ -385,10 +389,10 @@ class _HomeTabState extends State<HomeTab> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: GVAnimatedMoney(
-              amount: st.monthProjectedFreeCash,
+              amount: st.heroPrimaryAmount,
               style: GVTxt.display(
                 c,
-                color: st.monthProjectedFreeCash < 0 ? c.red : c.txt,
+                color: st.heroPrimaryAmount < 0 ? c.red : c.txt,
               ).copyWith(fontSize: 42, letterSpacing: -1.6),
             ),
           ),

@@ -11,16 +11,25 @@ import 'space_modals.dart';
 /// Displays the cycle free-cash projection breakdown modal sheet.
 void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
   final c = GVColors.of(context);
-  final lines = [
-    ('Ingresos recibidos', st.monthIncome),
-    ('Ingresos por recibir', st.pendingIncomeTotal),
-    ('Gastos pagados', -st.monthExpense),
-    ('Ahorro realizado', -st.monthSaving),
-    ('Pagos de deuda', -st.monthDebtPayments),
-    ('Cuotas programadas', -st.scheduledLoanPaymentsTotal),
-    ('Gastos y ahorros pendientes', -st.pendingExpenseTotal),
-  ];
-  final total = st.monthProjectedFreeCash;
+  final useReal = st.hasRealAccountBalances;
+  final lines = useReal
+      ? [
+          ('Saldo en bancos (excl. ahorros)', st.totalLiquidBalanceCop - st.savingsBalanceCop),
+          ('Cuotas de crédito programadas', -st.scheduledLoanPaymentsTotal),
+          ('Pendientes del ciclo', -st.cyclePendingExpenseOnlyTotal),
+          ('Pendientes fuera del corte', -st.upcomingPendingExpenseTotal),
+          ('Deuda en tarjetas de crédito', -st.creditCardsDebtCop),
+        ]
+      : [
+          ('Ingresos recibidos', st.monthIncome),
+          ('Ingresos por recibir', st.pendingIncomeTotal),
+          ('Gastos pagados', -st.monthExpense),
+          ('Ahorro realizado', -st.monthSaving),
+          ('Pagos de deuda', -st.monthDebtPayments),
+          ('Cuotas programadas', -st.scheduledLoanPaymentsTotal),
+          ('Gastos y ahorros pendientes', -st.pendingExpenseTotal),
+        ];
+  final total = st.heroPrimaryAmount;
   final range = cycleRangeLabel(st.cycleFrom, st.cycleTo);
   showModalBottomSheet<void>(
     context: context,
@@ -91,7 +100,7 @@ void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
                 ),
               ),
             Divider(height: 28, color: c.lineStrong),
-            Text('Libre al cierre', style: GVTxt.sm(c, color: c.mut)),
+            Text(useReal ? 'Disponible real' : 'Libre al cierre', style: GVTxt.sm(c, color: c.mut)),
             FittedBox(
               alignment: Alignment.centerLeft,
               fit: BoxFit.scaleDown,
@@ -102,7 +111,9 @@ void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
             ),
             const SizedBox(height: 12),
             Text(
-              'Esta proyección excluye el saldo anterior y las transferencias entre tus cuentas.',
+              useReal
+                  ? 'Calculado desde tu saldo real en bancos (a la TRM del día), descontando ahorros, cuotas, tarjetas y todos los pendientes con o sin corte.'
+                  : 'Esta proyección excluye el saldo anterior y las transferencias entre tus cuentas.',
               style: GVTxt.sm(c, color: c.mut),
             ),
             const SizedBox(height: 20),

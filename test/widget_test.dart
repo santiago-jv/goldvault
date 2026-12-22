@@ -534,4 +534,82 @@ void main() {
       expect(st.goalSaved('g_linked'), 510000);
     },
   );
+
+  test(
+    'realAvailableCop deducts savings, in-cycle & upcoming pendings, loans, and credit cards',
+    () {
+      final st = GoldVaultState()
+        ..ym = '2026-12'
+        ..fxRate = 4000;
+      final sp = SpaceModel.fromTemplate('complete', first: true)..cycleStartDay = 10;
+      st.spaces[sp.id] = sp;
+      st.accounts = [
+        AccountItem(
+          id: 'acc_nu',
+          spaceId: sp.id,
+          name: 'Nu Bank',
+          type: 'bank',
+          currency: 'COP',
+          balance: 2000000,
+        ),
+        AccountItem(
+          id: 'acc_save',
+          spaceId: sp.id,
+          name: 'Cajita',
+          type: 'savings',
+          currency: 'COP',
+          balance: 500000,
+        ),
+      ];
+      st.creditCards = [
+        CreditCardItem(
+          id: 'cc_rappi',
+          spaceId: sp.id,
+          name: 'RappiCard',
+          limit: 1000000,
+          statementBalance: 150000,
+          currentBalance: 150000,
+          minimumPayment: 50000,
+          currency: 'COP',
+        ),
+      ];
+      st.loans = [
+        LoanItem(
+          id: 'ln_nu',
+          spaceId: sp.id,
+          name: 'Libre Inversion',
+          principal: 10000000,
+          balance: 10000000,
+          currency: 'COP',
+          cuota: 500000,
+          nextDueDate: '2027-01-08',
+          paidCount: 0,
+        ),
+      ];
+      st.movements = [
+        MovementModel(
+          id: 'p_in',
+          space: sp.id,
+          date: '2026-12-28',
+          type: 'expense',
+          desc: 'Smart Fit',
+          amount: 100000,
+          account: 'Nu Bank',
+          status: 'pending',
+        ),
+        MovementModel(
+          id: 'p_out',
+          space: sp.id,
+          date: '2027-01-14',
+          type: 'expense',
+          desc: 'Internet',
+          amount: 100000,
+          account: 'Nu Bank',
+          status: 'pending',
+        ),
+      ];
+      expect(st.realAvailableCop, 1150000);
+      expect(st.heroPrimaryAmount, 1150000);
+    },
+  );
 }

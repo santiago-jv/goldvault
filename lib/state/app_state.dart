@@ -398,6 +398,15 @@ class GoldVaultState extends ChangeNotifier {
     return total.round();
   }
 
+  int get creditCardsDebtCop {
+    var total = 0.0;
+    for (final c in spaceCreditCards) {
+      if (c.currentBalance <= 0) continue;
+      total += c.currencyEnum == CurrencyCode.usd ? c.currentBalance * fxRate : c.currentBalance;
+    }
+    return total.round();
+  }
+
   int get totalDebtCop {
     var total = 0.0;
     for (final c in spaceCreditCards) {
@@ -408,6 +417,39 @@ class GoldVaultState extends ChangeNotifier {
     }
     return total.round();
   }
+
+  /// Open pending expenses dated after the active cycle end (so upcoming bills never disappear).
+  int get upcomingPendingExpenseTotal {
+    final end = cycleTo;
+    var total = 0;
+    for (final m in spaceMovements) {
+      if (m.typeEnum != MovementType.expense) continue;
+      if (!m.statusEnum.isOpenPending) continue;
+      if (m.date.compareTo(end) > 0) {
+        total += m.amount;
+      }
+    }
+    return total;
+  }
+
+  /// Open pending expenses inside the active cycle (excluding pending savings).
+  int get cyclePendingExpenseOnlyTotal => activeMonthMovements
+      .where((m) => m.statusEnum.isOpenPending && m.typeEnum == MovementType.expense)
+      .fold(0, (a, x) => a + x.amount);
+
+  int get allPendingExpenseTotal => cyclePendingExpenseOnlyTotal + upcomingPendingExpenseTotal;
+
+  bool get hasRealAccountBalances => spaceAccounts.any((a) => !a.excluded && a.balance != 0);
+
+  /// Real spendable money right now: liquid non-savings bank balances minus all open pending
+  /// expenses (in-cycle + upcoming after cutoff), scheduled loan installments, and credit card debt.
+  int get realAvailableCop =>
+      (totalLiquidBalanceCop - savingsBalanceCop) -
+      allPendingExpenseTotal -
+      scheduledLoanPaymentsTotal -
+      creditCardsDebtCop;
+
+  int get heroPrimaryAmount => hasRealAccountBalances ? realAvailableCop : monthProjectedFreeCash;
 
   List<MovementModel> get pendingMovements => activeMonthMovements
       .where((m) => m.statusEnum.isOpenPending && m.typeEnum != MovementType.income)
