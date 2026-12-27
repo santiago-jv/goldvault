@@ -304,6 +304,7 @@ class AccountItem {
   final double? annualRate;
   final bool excluded;
   final String? notes;
+  final String? earmarkedLoanId;
   final String? balanceAsOf;
 
   const AccountItem({
@@ -316,6 +317,7 @@ class AccountItem {
     this.annualRate,
     this.excluded = false,
     this.notes,
+    this.earmarkedLoanId,
     this.balanceAsOf,
   });
 
@@ -340,6 +342,7 @@ class AccountItem {
     double? annualRate,
     bool? excluded,
     String? notes,
+    String? earmarkedLoanId,
     String? balanceAsOf,
   }) => AccountItem(
     id: id ?? this.id,
@@ -351,6 +354,7 @@ class AccountItem {
     annualRate: annualRate ?? this.annualRate,
     excluded: excluded ?? this.excluded,
     notes: notes ?? this.notes,
+    earmarkedLoanId: earmarkedLoanId ?? this.earmarkedLoanId,
     balanceAsOf: balanceAsOf ?? this.balanceAsOf,
   );
 
@@ -366,6 +370,7 @@ class AccountItem {
         : null,
     excluded: j['excluded'] == true,
     notes: j['notes']?.toString(),
+    earmarkedLoanId: j['earmarked_loan_id']?.toString(),
     balanceAsOf: j['balance_as_of']?.toString(),
   );
 
@@ -379,6 +384,7 @@ class AccountItem {
     'annual_rate': annualRate,
     'excluded': excluded,
     'notes': notes,
+    'earmarked_loan_id': earmarkedLoanId,
     'balance_as_of': balanceAsOf,
   };
 }

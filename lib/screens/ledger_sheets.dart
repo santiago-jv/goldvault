@@ -15,9 +15,8 @@ void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
   final lines = useReal
       ? [
           ('Saldo en bancos (excl. ahorros)', st.totalLiquidBalanceCop - st.savingsBalanceCop),
-          ('Cuotas de crédito programadas', -st.scheduledLoanPaymentsTotal),
+          ('Cuotas de crédito sin cajita', -st.uncoveredLoanPaymentsTotal),
           ('Pendientes del ciclo', -st.cyclePendingExpenseOnlyTotal),
-          ('Pendientes fuera del corte', -st.upcomingPendingExpenseTotal),
           ('Deuda en tarjetas de crédito', -st.creditCardsDebtCop),
         ]
       : [
@@ -112,7 +111,7 @@ void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
             const SizedBox(height: 12),
             Text(
               useReal
-                  ? 'Calculado desde tu saldo real en bancos (a la TRM del día), descontando ahorros, cuotas, tarjetas y todos los pendientes con o sin corte.'
+                  ? 'Calculado desde tu saldo real en bancos (a la TRM del día), descontando ahorros, cuotas sin cajita que las respalde, tarjetas y los pendientes con fecha dentro del ciclo.'
                   : 'Esta proyección excluye el saldo anterior y las transferencias entre tus cuentas.',
               style: GVTxt.sm(c, color: c.mut),
             ),
@@ -168,6 +167,8 @@ void showAccountEditorSheet(
   var acctType = editing?.typeEnum ?? AccountType.bank;
   var currency = editing?.currencyEnum ?? CurrencyCode.cop;
   var excluded = editing?.excluded ?? false;
+  String? earmarkedLoanId = editing?.earmarkedLoanId;
+  final spaceLoansList = st.spaceLoans.where((l) => l.balance > 0).toList();
   var saving = false;
 
   showModalBottomSheet<void>(
@@ -240,6 +241,41 @@ void showAccountEditorSheet(
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   ),
                 ],
+                if (acctType.isSavingsLike && spaceLoansList.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    '¿RESPALDA LA CUOTA DE UN CRÉDITO?',
+                    style: GVTxt.xs2(
+                      c,
+                      color: c.tertiary,
+                      weight: FontWeight.w700,
+                      letterSpacing: 0.7,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Así la cuota no se descuenta dos veces de tu Disponible real.',
+                    style: GVTxt.xs(c, color: c.mut),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Ninguno'),
+                        selected: earmarkedLoanId == null || earmarkedLoanId!.isEmpty,
+                        onSelected: (_) => setSheetState(() => earmarkedLoanId = null),
+                      ),
+                      for (final ln in spaceLoansList)
+                        ChoiceChip(
+                          label: Text(ln.name),
+                          selected: earmarkedLoanId == ln.id || earmarkedLoanId == ln.name,
+                          onSelected: (_) => setSheetState(() => earmarkedLoanId = ln.id),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 GVTextField(
                   controller: notesCtrl,
@@ -306,6 +342,7 @@ void showAccountEditorSheet(
                                     : null,
                                 excluded: excluded,
                                 notes: rawNotes.isNotEmpty ? rawNotes : null,
+                                earmarkedLoanId: acctType.isSavingsLike ? earmarkedLoanId : null,
                               );
                             } else {
                               await st.updateAccount(
@@ -321,6 +358,11 @@ void showAccountEditorSheet(
                                 excluded: excluded,
                                 notes: rawNotes.isNotEmpty ? rawNotes : null,
                                 clearNotes: rawNotes.isEmpty,
+                                earmarkedLoanId: acctType.isSavingsLike ? earmarkedLoanId : null,
+                                clearEarmarkedLoan:
+                                    !acctType.isSavingsLike ||
+                                    earmarkedLoanId == null ||
+                                    earmarkedLoanId!.isEmpty,
                               );
                             }
                             if (sheetCtx.mounted) Navigator.pop(sheetCtx);

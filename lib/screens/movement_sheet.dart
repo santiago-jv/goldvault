@@ -26,6 +26,7 @@ class _MovementSheetState extends State<MovementSheet> {
   late String? account;
   late PaymentMethod paymentMethod;
   late String? source;
+  late String? savingDestination;
   late String? goalId;
   late MovementStatus status;
   late String date;
@@ -70,6 +71,19 @@ class _MovementSheetState extends State<MovementSheet> {
                     ? (sp.creditCards.isNotEmpty ? sp.creditCards.first : null)
                     : (sp.accounts.isNotEmpty ? sp.accounts.first : null)));
     source = src?.source ?? (sp.sources.isNotEmpty ? sp.sources.first : 'Salario');
+    final savAccts = _savingsDestinationAccounts();
+    if (src != null && src.typeEnum == MovementType.saving) {
+      savingDestination = src.source;
+    } else if (savAccts.isNotEmpty) {
+      final nonCuota = savAccts.where((a) {
+        final hasLoan = (a.earmarkedLoanId ?? '').trim().isNotEmpty;
+        final tokens = normText(a.name).split(RegExp(r'[^a-z0-9]+'));
+        return !hasLoan && !tokens.contains('cuota');
+      });
+      savingDestination = nonCuota.isNotEmpty ? nonCuota.first.name : savAccts.first.name;
+    } else {
+      savingDestination = null;
+    }
     goalId = src?.goalId ?? (sp.goals.isNotEmpty ? sp.goals.first.id : null);
     status = src?.statusEnum ?? MovementStatus.paid;
     date = src?.date ?? todayIso();
@@ -293,6 +307,41 @@ class _MovementSheetState extends State<MovementSheet> {
                   return _selectPill(c, g.name, on, () => setState(() => goalId = g.id));
                 }).toList(),
               ),
+              if (_savingsDestinationAccounts().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'CAJITA / BOLSILLO DESTINO',
+                  style: GVTxt.xs2(
+                    c,
+                    color: c.tertiary,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _selectPill(
+                      c,
+                      'Ninguna',
+                      savingDestination == null || savingDestination!.isEmpty,
+                      () => setState(() => savingDestination = null),
+                    ),
+                    ..._savingsDestinationAccounts().map(
+                      (a) => _selectPill(
+                        c,
+                        a.name,
+                        savingDestination != null &&
+                            normText(savingDestination!) == normText(a.name),
+                        () => setState(() => savingDestination = a.name),
+                        icon: Icons.savings_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ] else if (type == MovementType.income) ...[
               Text(
                 'FUENTE DE INGRESO',
@@ -479,7 +528,9 @@ class _MovementSheetState extends State<MovementSheet> {
                         paymentMethod: effectiveMethod.wireValue,
                         status: status.wireValue,
                         goalId: type == MovementType.saving ? goalId : null,
-                        source: type == MovementType.income ? source : null,
+                        source: type == MovementType.saving
+                            ? savingDestination
+                            : (type == MovementType.income ? source : null),
                         externalRef: widget.editing?.externalRef,
                         installments: widget.editing?.installments,
                         fx: currency == CurrencyCode.usd
@@ -529,6 +580,9 @@ class _MovementSheetState extends State<MovementSheet> {
       ),
     );
   }
+
+  List<AccountItem> _savingsDestinationAccounts() =>
+      widget.state.spaceAccounts.where((a) => !a.excluded && a.typeEnum.isSavingsLike).toList();
 
   List<String> _mergedAccountNames(SpaceModel sp) {
     final seen = <String>{};

@@ -536,7 +536,7 @@ void main() {
   );
 
   test(
-    'realAvailableCop deducts savings, in-cycle & upcoming pendings, loans, and credit cards',
+    'realAvailableCop deducts savings, in-cycle pendings, uncovered loans, and credit cards',
     () {
       final st = GoldVaultState()
         ..ym = '2026-12'
@@ -608,8 +608,61 @@ void main() {
           status: 'pending',
         ),
       ];
-      expect(st.realAvailableCop, 1150000);
-      expect(st.heroPrimaryAmount, 1150000);
+      // Upcoming pending (after cycle end) never moves the headline.
+      expect(st.realAvailableCop, 1250000);
+      expect(st.heroPrimaryAmount, 1250000);
+
+      // A pocket that backs the loan covers the installment instead of deducting it twice.
+      st.accounts = [
+        st.accounts.first,
+        AccountItem(
+          id: 'acc_save',
+          spaceId: sp.id,
+          name: 'Cajita',
+          type: 'savings',
+          currency: 'COP',
+          balance: 500000,
+          earmarkedLoanId: 'ln_nu',
+        ),
+      ];
+      expect(st.savingsEarmarkedForLoansCop, 500000);
+      expect(st.uncoveredLoanPaymentsTotal, 0);
+      expect(st.realAvailableCop, 1750000);
+
+      // Name-based "cuota" pocket fallback also prevents double deduction without earmarkedLoanId.
+      st.accounts = [
+        st.accounts.first,
+        AccountItem(
+          id: 'acc_cuota_named',
+          spaceId: sp.id,
+          name: 'Cajita cuota casa - 8 enero',
+          type: 'savings',
+          currency: 'COP',
+          balance: 500000,
+        ),
+      ];
+      expect(st.savingsEarmarkedForLoansCop, 500000);
+      expect(st.uncoveredLoanPaymentsTotal, 0);
+      expect(st.realAvailableCop, 1750000);
+
+      // Paid saving with destination pocket keeps totalLiquidBalanceCop equal and raises savings.
+      final beforeLiquid = st.totalLiquidBalanceCop;
+      final beforeSavings = st.savingsBalanceCop;
+      st.saveMovement(
+        MovementModel(
+          id: 'mv_sav_dest',
+          space: sp.id,
+          date: '2026-12-27',
+          type: 'saving',
+          desc: 'Ahorro cajita',
+          amount: 200000,
+          account: 'Nu Bank',
+          source: 'Cajita cuota casa - 8 enero',
+          status: 'paid',
+        ),
+      );
+      expect(st.totalLiquidBalanceCop, beforeLiquid);
+      expect(st.savingsBalanceCop, beforeSavings + 200000);
     },
   );
 }

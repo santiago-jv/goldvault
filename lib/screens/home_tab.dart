@@ -66,7 +66,12 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final c = GVColors.of(context);
     final st = widget.state;
-    final pend = st.hasRealAccountBalances ? st.allPendingExpenseMovements : st.pendingMovements;
+    final pend = st.showRealAvailableHero
+        ? (st.activeMonthMovements
+              .where((m) => m.statusEnum.isOpenPending && m.typeEnum == MovementType.expense)
+              .toList()
+            ..sort((a, b) => a.date.compareTo(b.date)))
+        : st.pendingMovements;
     final pendingIncome = st.pendingIncomeMovements.take(4).toList();
 
     // Keep only the four newest paid rows. Never sort the entire ledger on a rebuild.
@@ -186,8 +191,8 @@ class _HomeTabState extends State<HomeTab> {
                 'Pendiente por pagar',
                 trailing: GVPillBadge(
                   label: formatMoney(
-                    (st.hasRealAccountBalances
-                            ? st.allPendingExpenseTotal
+                    (st.showRealAvailableHero
+                            ? st.cyclePendingExpenseOnlyTotal
                             : st.pendingExpenseTotal) +
                         st.scheduledLoanPaymentsTotal,
                   ),
@@ -355,6 +360,9 @@ class _HomeTabState extends State<HomeTab> {
 
   /// Open, calm balance hero with smoothly rolling currency figures and tactile pills.
   Widget _buildCalmHero(BuildContext context, GVColors c, GoldVaultState st) {
+    final heroLoanPill = st.showRealAvailableHero
+        ? st.uncoveredLoanPaymentsTotal
+        : st.scheduledLoanPaymentsTotal;
     return GVFadeSlideIn(
       index: 0,
       child: Column(
@@ -403,26 +411,31 @@ class _HomeTabState extends State<HomeTab> {
               ).copyWith(fontSize: 42, letterSpacing: -1.6),
             ),
           ),
-          if (st.scheduledLoanPaymentsTotal > 0 ||
-              (st.showRealAvailableHero ? st.allPendingExpenseTotal : st.pendingExpenseTotal) > 0 ||
+          if (heroLoanPill > 0 ||
+              (st.showRealAvailableHero
+                      ? st.cyclePendingExpenseOnlyTotal
+                      : st.pendingExpenseTotal) >
+                  0 ||
               (st.showRealAvailableHero && st.creditCardsDebtCop > 0)) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                if (st.scheduledLoanPaymentsTotal > 0)
+                if (heroLoanPill > 0)
                   GVPillBadge(
-                    label: 'Cuota crédito ${formatMoney(st.scheduledLoanPaymentsTotal)}',
+                    label: st.showRealAvailableHero && st.savingsEarmarkedForLoansCop > 0
+                        ? 'Cuota sin cajita ${formatMoney(heroLoanPill)}'
+                        : 'Cuota crédito ${formatMoney(heroLoanPill)}',
                     color: c.amber,
                   ),
                 if ((st.showRealAvailableHero
-                        ? st.allPendingExpenseTotal
+                        ? st.cyclePendingExpenseOnlyTotal
                         : st.pendingExpenseTotal) >
                     0)
                   GVPillBadge(
                     label:
-                        'Pendientes ${formatMoney(st.showRealAvailableHero ? st.allPendingExpenseTotal : st.pendingExpenseTotal)}',
+                        'Pendientes ${formatMoney(st.showRealAvailableHero ? st.cyclePendingExpenseOnlyTotal : st.pendingExpenseTotal)}',
                     color: c.blue,
                   ),
                 if (st.showRealAvailableHero && st.creditCardsDebtCop > 0)

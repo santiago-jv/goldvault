@@ -183,12 +183,16 @@ class GoldVaultState extends ChangeNotifier {
   bool get needsOnboarding =>
       session != null && !loadingCloud && cloudSynced && syncError == null && spaces.isEmpty;
 
-  // Derived-collection memoization caches (cleared on every notifyListeners).
+  // Derived-collection memoization caches (cleared on every notifyListeners or list reassignment).
   int _cacheVersion = 0;
   int _cachedForVersion = -1;
   String? _cachedSpaceId;
   String? _cachedYm;
   int? _cachedCycleStartDay;
+  List<MovementModel>? _cachedMovementsRef;
+  List<AccountItem>? _cachedAccountsRef;
+  List<CreditCardItem>? _cachedCardsRef;
+  List<LoanItem>? _cachedLoansRef;
   List<MovementModel>? _spaceMovementsCache;
   List<MovementModel>? _monthMovementsCache;
   List<MovementModel>? _activeMonthMovementsCache;
@@ -217,7 +221,11 @@ class GoldVaultState extends ChangeNotifier {
     if (_cachedForVersion != _cacheVersion ||
         _cachedSpaceId != sp.id ||
         _cachedYm != ym ||
-        _cachedCycleStartDay != sp.cycleStartDay) {
+        _cachedCycleStartDay != sp.cycleStartDay ||
+        !identical(_cachedMovementsRef, movements) ||
+        !identical(_cachedAccountsRef, accounts) ||
+        !identical(_cachedCardsRef, creditCards) ||
+        !identical(_cachedLoansRef, loans)) {
       _spaceMovementsCache = null;
       _monthMovementsCache = null;
       _activeMonthMovementsCache = null;
@@ -231,6 +239,10 @@ class GoldVaultState extends ChangeNotifier {
       _cachedSpaceId = sp.id;
       _cachedYm = ym;
       _cachedCycleStartDay = sp.cycleStartDay;
+      _cachedMovementsRef = movements;
+      _cachedAccountsRef = accounts;
+      _cachedCardsRef = creditCards;
+      _cachedLoansRef = loans;
     }
   }
 
@@ -488,7 +500,58 @@ class GoldVaultState extends ChangeNotifier {
 
   bool get showRealAvailableHero => hasRealAccountBalances && isCurrentCycle;
 
+  /// Installments due in the active cycle already backed by an earmarked savings pocket
+  /// (explicit `earmarkedLoanId` OR savings/pocket account name containing "cuota").
+  /// Those pockets already left the spendable pool, so they must not be deducted twice.
+  int get savingsEarmarkedForLoansCop {
+    final earmarkedByLoan = <String, double>{};
+    var unassignedCuotaPool = 0.0;
+    for (final a in spaceAccounts) {
+      if (a.excluded || !a.typeEnum.isSavingsLike) continue;
+      final bal = a.currencyEnum == CurrencyCode.usd ? a.balance * fxRate : a.balance;
+      final positiveBal = bal < 0 ? 0.0 : bal;
+      final ref = (a.earmarkedLoanId ?? '').trim();
+      if (ref.isNotEmpty) {
+        final normRef = normText(ref);
+        if (normRef == 'none' || normRef == '__none__') continue;
+        LoanItem? target;
+        for (final l in spaceLoans) {
+          if (l.id == ref || normText(l.name) == normRef) {
+            target = l;
+            break;
+          }
+        }
+        if (target != null) {
+          earmarkedByLoan[target.id] = (earmarkedByLoan[target.id] ?? 0) + positiveBal;
+        }
+      } else {
+        final tokens = normText(a.name).split(RegExp(r'[^a-z0-9]+'));
+        if (tokens.contains('cuota')) {
+          unassignedCuotaPool += positiveBal;
+        }
+      }
+    }
+    var covered = 0.0;
+    var remainingPool = unassignedCuotaPool;
+    final dueByLoan = <String, int>{};
+    for (final item in scheduledLoanPayments) {
+      dueByLoan[item.loan.id] = (dueByLoan[item.loan.id] ?? 0) + item.amount;
+    }
+    dueByLoan.forEach((id, due) {
+      final explicitCov = min(due.toDouble(), earmarkedByLoan[id] ?? 0);
+      final stillDue = max(0.0, due.toDouble() - explicitCov);
+      final poolCov = min(stillDue, remainingPool);
+      remainingPool -= poolCov;
+      covered += explicitCov + poolCov;
+    });
+    return covered.round();
+  }
+
+  int get uncoveredLoanPaymentsTotal =>
+      max(0, scheduledLoanPaymentsTotal - savingsEarmarkedForLoansCop);
+
   /// Real spendable money right now: matches GET /api/v1/summary `real_available` to the peso.
+  /// Only in-cycle pendings count; loan installments backed by an earmarked pocket are not repeated.
   int get realAvailableCop {
     var liquidNonSavings = 0.0;
     for (final a in spaceAccounts) {
@@ -502,7 +565,10 @@ class GoldVaultState extends ChangeNotifier {
           ? c.currentBalance * fxRate
           : c.currentBalance;
     }
-    return (liquidNonSavings - allPendingExpenseTotal - scheduledLoanPaymentsTotal - cardsDebt)
+    return (liquidNonSavings -
+            cyclePendingExpenseOnlyTotal -
+            uncoveredLoanPaymentsTotal -
+            cardsDebt)
         .round();
   }
 
@@ -1602,14 +1668,31 @@ class GoldVaultState extends ChangeNotifier {
       return;
     }
     final i = accounts.indexWhere((a) => a.spaceId == mv.space && normText(a.name) == name);
-    if (i < 0) return;
-    final account = accounts[i];
-    final direction = mv.typeEnum == MovementType.income ? 1 : -1;
-    accounts[i] = AccountItem.fromJson({
-      ...account.toJson(),
-      'balance': cents(account.balance + sign * direction * amountIn(account.currencyEnum)),
-      'balance_as_of': mv.date,
-    });
+    if (i >= 0) {
+      final account = accounts[i];
+      final direction = mv.typeEnum == MovementType.income ? 1 : -1;
+      accounts[i] = AccountItem.fromJson({
+        ...account.toJson(),
+        'balance': cents(account.balance + sign * direction * amountIn(account.currencyEnum)),
+        'balance_as_of': mv.date,
+      });
+    }
+    if (mv.typeEnum == MovementType.saving) {
+      final destRaw = (mv.source ?? '').trim();
+      if (destRaw.isNotEmpty && normText(destRaw) != name) {
+        final j = accounts.indexWhere(
+          (a) => a.spaceId == mv.space && normText(a.name) == normText(destRaw),
+        );
+        if (j >= 0) {
+          final dest = accounts[j];
+          accounts[j] = AccountItem.fromJson({
+            ...dest.toJson(),
+            'balance': cents(dest.balance + sign * amountIn(dest.currencyEnum)),
+            'balance_as_of': mv.date,
+          });
+        }
+      }
+    }
   }
 
   Future<void> saveMovement(MovementModel mv, {bool saveAsFrequent = false, int? freqDay}) async {
@@ -1982,6 +2065,7 @@ class GoldVaultState extends ChangeNotifier {
     double? annualRate,
     bool excluded = false,
     String? notes,
+    String? earmarkedLoanId,
     String? spaceId,
   }) async {
     final cleanName = name.trim();
@@ -2002,6 +2086,7 @@ class GoldVaultState extends ChangeNotifier {
         annualRate: annualRate,
         excluded: excluded,
         notes: effectiveNotes,
+        earmarkedLoanId: earmarkedLoanId,
         balanceAsOf: todayIso(),
       );
       accounts = [...accounts.where((a) => a.id != local.id), local];
@@ -2025,6 +2110,7 @@ class GoldVaultState extends ChangeNotifier {
             'annual_rate': ?annualRate,
             'excluded': excluded,
             'notes': ?effectiveNotes,
+            'earmarked_loan_id': ?earmarkedLoanId,
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -2049,6 +2135,8 @@ class GoldVaultState extends ChangeNotifier {
     bool? excluded,
     String? notes,
     bool clearNotes = false,
+    String? earmarkedLoanId,
+    bool clearEarmarkedLoan = false,
     String? spaceId,
   }) async {
     if (session == null) return;
@@ -2062,6 +2150,7 @@ class GoldVaultState extends ChangeNotifier {
       if (clearAnnualRate) 'annual_rate': null else 'annual_rate': ?annualRate,
       'excluded': ?excluded,
       if (clearNotes) 'notes': null else 'notes': ?cleanNotes,
+      if (clearEarmarkedLoan) 'earmarked_loan_id': null else 'earmarked_loan_id': ?earmarkedLoanId,
     };
     if (body.isEmpty) return;
     final id = Uri.encodeComponent(accountId);

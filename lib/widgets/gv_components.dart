@@ -732,6 +732,8 @@ class GVMovementRow extends StatelessWidget {
                             if (movement.desc.isNotEmpty) sub,
                             if (movement.account != null && movement.account!.isNotEmpty)
                               movement.account!,
+                            if (isSav && movement.source != null && movement.source!.isNotEmpty)
+                              '→ ${movement.source!}',
                             if (movement.fx != null) 'US\$${movement.fx!.amount}',
                           ].join(' · ');
                           return Row(
