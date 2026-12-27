@@ -192,6 +192,11 @@ class GoldVaultState extends ChangeNotifier {
   List<MovementModel>? _spaceMovementsCache;
   List<MovementModel>? _monthMovementsCache;
   List<MovementModel>? _activeMonthMovementsCache;
+  List<AccountItem>? _spaceAccountsCache;
+  List<CreditCardItem>? _spaceCreditCardsCache;
+  List<LoanItem>? _spaceLoansCache;
+  List<({LoanItem loan, String dueDate, int amount})>? _scheduledLoanPaymentsCache;
+  List<MovementModel>? _allPendingExpenseMovementsCache;
   int? _openingBalanceCache;
 
   void _invalidateDerivedCaches() {
@@ -199,6 +204,11 @@ class GoldVaultState extends ChangeNotifier {
     _spaceMovementsCache = null;
     _monthMovementsCache = null;
     _activeMonthMovementsCache = null;
+    _spaceAccountsCache = null;
+    _spaceCreditCardsCache = null;
+    _spaceLoansCache = null;
+    _scheduledLoanPaymentsCache = null;
+    _allPendingExpenseMovementsCache = null;
     _openingBalanceCache = null;
   }
 
@@ -211,6 +221,11 @@ class GoldVaultState extends ChangeNotifier {
       _spaceMovementsCache = null;
       _monthMovementsCache = null;
       _activeMonthMovementsCache = null;
+      _spaceAccountsCache = null;
+      _spaceCreditCardsCache = null;
+      _spaceLoansCache = null;
+      _scheduledLoanPaymentsCache = null;
+      _allPendingExpenseMovementsCache = null;
       _openingBalanceCache = null;
       _cachedForVersion = _cacheVersion;
       _cachedSpaceId = sp.id;
@@ -231,12 +246,20 @@ class GoldVaultState extends ChangeNotifier {
     return _spaceMovementsCache ??= movements.where((m) => m.space == curSpace.id).toList();
   }
 
-  List<AccountItem> get spaceAccounts => accounts.where((a) => a.spaceId == curSpace.id).toList();
+  List<AccountItem> get spaceAccounts {
+    _ensureCacheValid();
+    return _spaceAccountsCache ??= accounts.where((a) => a.spaceId == curSpace.id).toList();
+  }
 
-  List<CreditCardItem> get spaceCreditCards =>
-      creditCards.where((c) => c.spaceId == curSpace.id).toList();
+  List<CreditCardItem> get spaceCreditCards {
+    _ensureCacheValid();
+    return _spaceCreditCardsCache ??= creditCards.where((c) => c.spaceId == curSpace.id).toList();
+  }
 
-  List<LoanItem> get spaceLoans => loans.where((l) => l.spaceId == curSpace.id).toList();
+  List<LoanItem> get spaceLoans {
+    _ensureCacheValid();
+    return _spaceLoansCache ??= loans.where((l) => l.spaceId == curSpace.id).toList();
+  }
 
   List<RecurringItem> get spaceRecurring =>
       recurring.where((r) => r.spaceId == curSpace.id && r.active).toList();
@@ -295,6 +318,8 @@ class GoldVaultState extends ChangeNotifier {
       .fold(0, (a, x) => a + x.amount);
 
   List<({LoanItem loan, String dueDate, int amount})> get scheduledLoanPayments {
+    _ensureCacheValid();
+    if (_scheduledLoanPaymentsCache != null) return _scheduledLoanPaymentsCache!;
     final (fromDate, toDate) = activeCycleRange;
     final list = <({LoanItem loan, String dueDate, int amount})>[];
     for (final ln in spaceLoans) {
@@ -314,7 +339,7 @@ class GoldVaultState extends ChangeNotifier {
       }
     }
     list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    return list;
+    return _scheduledLoanPaymentsCache = list;
   }
 
   int get scheduledLoanPaymentsTotal => scheduledLoanPayments.fold(0, (a, item) => a + item.amount);
@@ -420,6 +445,8 @@ class GoldVaultState extends ChangeNotifier {
 
   /// All open pending expenses (in-cycle + upcoming after cutoff), sorted by date ascending.
   List<MovementModel> get allPendingExpenseMovements {
+    _ensureCacheValid();
+    if (_allPendingExpenseMovementsCache != null) return _allPendingExpenseMovementsCache!;
     final start = cycleFrom;
     final list =
         spaceMovements
@@ -431,7 +458,7 @@ class GoldVaultState extends ChangeNotifier {
             )
             .toList()
           ..sort((a, b) => a.date.compareTo(b.date));
-    return list;
+    return _allPendingExpenseMovementsCache = list;
   }
 
   /// Open pending expenses dated after the active cycle end (so upcoming bills never disappear).
@@ -457,6 +484,10 @@ class GoldVaultState extends ChangeNotifier {
 
   bool get hasRealAccountBalances => spaceAccounts.any((a) => !a.excluded && a.balance != 0);
 
+  bool get isCurrentCycle => ym == cycleMonth(DateTime.now(), curSpace.cycleStartDay);
+
+  bool get showRealAvailableHero => hasRealAccountBalances && isCurrentCycle;
+
   /// Real spendable money right now: matches GET /api/v1/summary `real_available` to the peso.
   int get realAvailableCop {
     var liquidNonSavings = 0.0;
@@ -475,7 +506,7 @@ class GoldVaultState extends ChangeNotifier {
         .round();
   }
 
-  int get heroPrimaryAmount => hasRealAccountBalances ? realAvailableCop : monthProjectedFreeCash;
+  int get heroPrimaryAmount => showRealAvailableHero ? realAvailableCop : monthProjectedFreeCash;
 
   List<MovementModel> get pendingMovements => activeMonthMovements
       .where((m) => m.statusEnum.isOpenPending && m.typeEnum != MovementType.income)
@@ -1525,8 +1556,8 @@ class GoldVaultState extends ChangeNotifier {
       'space_id': spaceId,
       'name': g.name,
       'target': g.target,
-      'saved': ?g.savedOverride,
-      'linked_account_id': ?g.linkedAccountId,
+      'saved': g.savedOverride,
+      'linked_account_id': g.linkedAccountId,
       'achieved_at': g.achievedAt,
       'updated_at': DateTime.now().toIso8601String(),
     };

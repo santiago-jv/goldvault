@@ -524,9 +524,9 @@ class GVMonthStepper extends StatelessWidget {
       onTap: onTap,
       pressedScale: 0.88,
       haptic: true,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Icon(icon, size: 17, color: c.mut),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+        child: Center(child: Icon(icon, size: 17, color: c.mut)),
       ),
     );
   }
@@ -658,8 +658,9 @@ class GVMovementRow extends StatelessWidget {
       iconBorder = c.blue.withValues(alpha: 0.22);
       iconWidget = Icon(Icons.swap_horiz_rounded, size: 18, color: c.blue);
     } else if (isAdjustment) {
-      amtColor = c.mut;
-      sign = '± ';
+      final signed = movement.signedAmount;
+      amtColor = signed == null ? c.mut : (signed > 0 ? c.green : (signed < 0 ? c.txt : c.mut));
+      sign = '';
       sub = 'Ajuste de saldo';
       iconBg = c.card2;
       iconBorder = c.line;
@@ -771,7 +772,9 @@ class GVMovementRow extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerRight,
                         child: Text(
-                          '$sign${formatMoney(movement.amount)}',
+                          isAdjustment
+                              ? formatAdjustmentAmount(movement)
+                              : '$sign${formatMoney(movement.amount)}',
                           style: GVTxt.body(
                             c,
                             weight: FontWeight.w600,
@@ -920,7 +923,9 @@ class GVGlassDock extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: c.navGlass,
-              border: Border(top: BorderSide(color: c.line, width: 1)),
+              border: Border(
+                top: BorderSide(color: c.isDark ? const Color(0x24FFFFFF) : c.lineStrong, width: 1),
+              ),
             ),
             padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset > 0 ? bottomInset : 10),
             child: Center(

@@ -22,27 +22,30 @@ goldvault/
 │   │   ├── enums.dart                # SINGLE SOURCE OF TRUTH: Dart 3 enhanced domain enums (1-to-1 with goldvault-api)
 │   │   └── models.dart               # Domain entities (MovementModel, AccountItem, CreditCardItem, LoanItem, SpaceModel, GoalItem) + formatters + re-exports enums.dart
 │   ├── services/
-│   │   └── cloud_adapter.dart        # GoldVaultCloudAdapter port, ApiCloudAdapter, SupabaseCloudAdapter, CloudSnapshot, PendingSyncOp
+│   │   ├── analytics_service.dart    # PostHog event & global exception capture (no-op without POSTHOG_API_KEY)
+│   │   ├── cloud_adapter.dart        # GoldVaultCloudAdapter port, ApiCloudAdapter, SupabaseCloudAdapter, CloudSnapshot, PendingSyncOp
+│   │   └── web_push_bridge*.dart     # Conditional Web Push VAPID bridge (web + stub)
 │   ├── state/
-│   │   └── app_state.dart            # GoldVaultState (ChangeNotifier): session isolation, cycle math, optimistic mutations, sync queue, API key & ledger actions
+│   │   └── app_state.dart            # GoldVaultState (ChangeNotifier): session isolation, memoized derived caches, cycle math, real_available hero, sync queue
 │   ├── theme/
-│   │   └── gold_theme.dart           # GVColors, GVTxt, GVRadius design tokens (light & dark Apple palettes)
+│   │   └── gold_theme.dart           # GVColors, GVTxt, GVRadius design tokens (light & dark Apple palettes) + GoldVaultLogo
 │   ├── widgets/
-│   │   ├── gv_components.dart        # Reusable Apple-style UI primitives (GVCard, GVPillButton, GVSegmentedControl, GVTextField, GVSquircleIcon, etc.)
+│   │   ├── gv_components.dart        # Reusable Apple-style UI primitives (GVCard, GVGlassDock, GVPillButton, GVSegmentedControl, GVTextField, GVSquircleIcon, etc.)
 │   │   ├── gv_motion.dart            # Motion curves, durations, GVSpringTap, reduced-motion support
 │   │   ├── charts.dart               # Donut & 6-cycle TrendChartWidget with RepaintBoundary isolation
 │   │   └── open_link.dart            # Cross-platform external URL launcher with clipboard SnackBar fallback
 │   └── screens/
-│       ├── home_tab.dart             # Main dashboard: cycle hero, KPIs, pending items, Categories / Trend / Accounts summary
+│       ├── home_and_shells.dart      # Navigation shell, desktop sidebar, GVGlassDock & specialized movement detail sheet
+│       ├── home_tab.dart             # Main dashboard: Disponible real hero, KPIs, pending items, Categories / Trend / Accounts summary
 │       ├── ledger_sheets.dart        # Extracted modal sheets: showCycleBreakdownSheet, showAccountEditorSheet, showEditLoanSheet, showEditCardSheet
 │       ├── movement_sheet.dart       # Add/Edit movement bottom sheet (enforces mandatory origin for expenses)
 │       ├── movements_tab.dart        # Searchable, filterable ledger list using MovementFilter enum
-│       ├── goals_tab.dart            # Savings goals tracking
-│       ├── settings_tab.dart         # Appearance (ThemePreference), account sync status, API keys & docs, space customization
+│       ├── goals_tab.dart            # Savings goals tracking (account-linked, manual override, movement-based)
+│       ├── settings_tab.dart         # Appearance (ThemePreference), account sync, email digest, Web Push, API keys, feedback & space customization
 │       ├── api_keys_sheet.dart       # Per-user gv_live_... API key management & MCP setup instructions
-│       ├── space_modals.dart         # Space switcher & category/account/card customization sheets
-│       ├── onboarding_screen.dart    # First-time space setup
-│       ├── account_screens.dart      # Login & SyncErrorScreen recovery views
+│       ├── space_modals.dart         # Space switcher, cycle start day (1-28), goal editor & category/account/card customization sheets
+│       ├── onboarding_screen.dart    # 3-step first-time setup (template, cycle day, ready)
+│       ├── account_screens.dart      # GoogleLoginScreen, OfflineGuardScreen & SyncErrorScreen recovery views
 │       └── quick_entry_parser.dart   # Natural-language Spanish quick-entry parser
 ├── test/
 │   ├── widget_test.dart                            # Core shell, cycle math, money parsing, responsive 360px/390px/1280px tests
@@ -109,9 +112,10 @@ $FLUTTER build web --release
   - NEVER use `--no-gpg-sign` and NEVER use `gh` CLI.
   - NEVER stage or commit untracked local folders/files: `build/`, `marketing/`, or `pubspec.lock`. Always stage explicit paths (`git add lib/ test/ pubspec.yaml ...`).
 - **Release Pipeline (`.github/workflows/build-apk.yml`)**:
+  - Every shippable change on `goldvault` MUST bump `pubspec.yaml` (`X.Y.Z+BUILD`) and push a signed tag `vX.Y.Z`.
   - Pushing `master` + signed tag `vX.Y.Z` triggers full CI validation → Android APK, Web bundle, unsigned iOS IPA, macOS DMG, Windows Setup EXE → automatic Vercel production web deploy (`goldvault-app.vercel.app`) → GitHub Release with all binaries attached.
 
 ## 6. Modular Rules & Runbooks
 
-- Rules: `.agents/rules/architecture-and-solid.md`, `.agents/rules/ui-language-and-responsive.md`, `.agents/rules/git-signing-and-release.md`
+- Rules: `.agents/rules/financial-business-rules.md`, `.agents/rules/architecture-and-solid.md`, `.agents/rules/ui-language-and-responsive.md`, `.agents/rules/git-signing-and-release.md`
 - Runbooks: `.agents/skills/release-goldvault/SKILL.md`, `.agents/skills/sync-api-contract/SKILL.md`

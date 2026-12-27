@@ -235,7 +235,7 @@ class _HomeTabState extends State<HomeTab> {
                         onTap: () => _openFilteredMovements(MovementFilter.all),
                         borderRadius: BorderRadius.circular(GVRadius.pill),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           child: Text(
                             'Ver todos',
                             style: GVTxt.xs(c, weight: FontWeight.w600, color: c.blue),
@@ -372,13 +372,15 @@ class _HomeTabState extends State<HomeTab> {
                   children: [
                     Flexible(
                       child: Text(
-                        st.hasRealAccountBalances
+                        st.showRealAvailableHero
                             ? (st.usesCustomCycle
                                   ? 'Disponible real (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
                                   : 'Disponible real')
                             : (st.usesCustomCycle
                                   ? 'Libre al cierre (${cycleRangeLabel(st.cycleFrom, st.cycleTo)})'
-                                  : 'Libre este mes'),
+                                  : (st.isCurrentCycle
+                                        ? 'Libre este mes'
+                                        : 'Libre en ${monthShortLabel(st.ym)}')),
                         style: GVTxt.sm(c, weight: FontWeight.w500, color: c.mut),
                       ),
                     ),
@@ -402,8 +404,8 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
           if (st.scheduledLoanPaymentsTotal > 0 ||
-              st.allPendingExpenseTotal > 0 ||
-              (st.hasRealAccountBalances && st.creditCardsDebtCop > 0)) ...[
+              (st.showRealAvailableHero ? st.allPendingExpenseTotal : st.pendingExpenseTotal) > 0 ||
+              (st.showRealAvailableHero && st.creditCardsDebtCop > 0)) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -414,16 +416,16 @@ class _HomeTabState extends State<HomeTab> {
                     label: 'Cuota crédito ${formatMoney(st.scheduledLoanPaymentsTotal)}',
                     color: c.amber,
                   ),
-                if ((st.hasRealAccountBalances
+                if ((st.showRealAvailableHero
                         ? st.allPendingExpenseTotal
                         : st.pendingExpenseTotal) >
                     0)
                   GVPillBadge(
                     label:
-                        'Pendientes ${formatMoney(st.hasRealAccountBalances ? st.allPendingExpenseTotal : st.pendingExpenseTotal)}',
+                        'Pendientes ${formatMoney(st.showRealAvailableHero ? st.allPendingExpenseTotal : st.pendingExpenseTotal)}',
                     color: c.blue,
                   ),
-                if (st.hasRealAccountBalances && st.creditCardsDebtCop > 0)
+                if (st.showRealAvailableHero && st.creditCardsDebtCop > 0)
                   GVPillBadge(
                     label: 'Tarjetas ${formatMoney(st.creditCardsDebtCop)}',
                     color: c.red,
@@ -1113,6 +1115,7 @@ class _HomeTabState extends State<HomeTab> {
     final rateLabel = _formatAnnualRate(acct.annualRate);
     final metaLabel = rateLabel.isNotEmpty ? '$typeLabel · $rateLabel' : typeLabel;
     final tint = _accountTypeColor(acct, c);
+    final note = acct.notes?.trim() ?? '';
     return InkWell(
       onTap: () => showAccountEditorSheet(context, c, st, editing: acct),
       borderRadius: BorderRadius.circular(GVRadius.control),
@@ -1138,17 +1141,38 @@ class _HomeTabState extends State<HomeTab> {
                 children: [
                   Text(
                     acct.name,
-                    style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
+                    style: GVTxt.sm(
+                      c,
+                      weight: FontWeight.w600,
+                      color: acct.excluded ? c.mut : c.txt,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    metaLabel,
-                    style: GVTxt.xs2(c, color: rateLabel.isNotEmpty ? c.green : c.mut),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        metaLabel,
+                        style: GVTxt.xs2(c, color: rateLabel.isNotEmpty ? c.green : c.mut),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (acct.excluded) GVPillBadge(label: 'Excluida', color: c.mut),
+                    ],
                   ),
+                  if (note.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      note,
+                      style: GVTxt.xs2(c, color: c.tertiary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1158,7 +1182,12 @@ class _HomeTabState extends State<HomeTab> {
               children: [
                 Text(
                   formatCurrency(acct.balance, acct.currency),
-                  style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
+                  style: GVTxt.body(
+                    c,
+                    weight: FontWeight.w700,
+                    color: acct.excluded ? c.mut : c.txt,
+                    tabular: true,
+                  ),
                 ),
                 if (acct.currencyEnum == CurrencyCode.usd) ...[
                   const SizedBox(height: 2),
@@ -1177,6 +1206,7 @@ class _HomeTabState extends State<HomeTab> {
 
   Widget _buildActiveAccountCard(GVColors c, GoldVaultState st, AccountItem acct) {
     final rateLabel = _formatAnnualRate(acct.annualRate);
+    final note = acct.notes?.trim() ?? '';
     return InkWell(
       onTap: () => showAccountEditorSheet(context, c, st, editing: acct),
       borderRadius: BorderRadius.circular(GVRadius.control),
@@ -1196,7 +1226,11 @@ class _HomeTabState extends State<HomeTab> {
                 Expanded(
                   child: Text(
                     acct.name,
-                    style: GVTxt.xs(c, weight: FontWeight.w600, color: c.txt),
+                    style: GVTxt.xs(
+                      c,
+                      weight: FontWeight.w600,
+                      color: acct.excluded ? c.mut : c.txt,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1205,11 +1239,24 @@ class _HomeTabState extends State<HomeTab> {
                 Text(_accountTypeLabel(acct), style: GVTxt.xs2(c, color: c.mut), maxLines: 1),
               ],
             ),
+            if (acct.excluded) ...[
+              const SizedBox(height: 4),
+              GVPillBadge(label: 'Excluida', color: c.mut),
+            ],
             if (rateLabel.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 rateLabel,
                 style: GVTxt.xs2(c, color: c.green, weight: FontWeight.w600),
+              ),
+            ],
+            if (note.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(
+                note,
+                style: GVTxt.xs2(c, color: c.tertiary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
             const SizedBox(height: 8),
@@ -1222,7 +1269,12 @@ class _HomeTabState extends State<HomeTab> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     formatCurrency(acct.balance, acct.currency),
-                    style: GVTxt.body(c, weight: FontWeight.w700, tabular: true),
+                    style: GVTxt.body(
+                      c,
+                      weight: FontWeight.w700,
+                      color: acct.excluded ? c.mut : c.txt,
+                      tabular: true,
+                    ),
                   ),
                 ),
                 if (acct.currencyEnum == CurrencyCode.usd) ...[
@@ -1341,7 +1393,7 @@ class _HomeTabState extends State<HomeTab> {
                 onTap: () => showAccountEditorSheet(context, c, st),
                 borderRadius: BorderRadius.circular(GVRadius.pill),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   child: Text(
                     '+ Crear',
                     style: GVTxt.xs2(c, color: c.blue, weight: FontWeight.w700),
@@ -1408,7 +1460,9 @@ class _HomeTabState extends State<HomeTab> {
                             style: GVTxt.xs2(c, weight: FontWeight.w600, color: c.mut),
                           ),
                           TextSpan(
-                            text: ' · ${formatCurrency(0, acct.currency)}',
+                            text: acct.excluded
+                                ? ' · ${formatCurrency(0, acct.currency)} · Excluida'
+                                : ' · ${formatCurrency(0, acct.currency)}',
                             style: GVTxt.xs2(c, color: c.tertiary, tabular: true),
                           ),
                         ],

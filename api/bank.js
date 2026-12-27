@@ -5,6 +5,8 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Vault-Token');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -70,15 +72,29 @@ export default async function handler(req, res) {
       });
     }
 
+    const cleanToken = String(token).trim();
+    if (cleanToken.length < 6 || cleanToken.length > 128) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Invalid token format.'
+      });
+    }
+
+    const cleanText = String(text).trim().slice(0, 1000);
+    const cleanTitle = String(title).trim().slice(0, 200);
+    const cleanApp = String(app).trim().slice(0, 120);
+
     // Fetch live USD->COP exchange rate when the notification mentions USD/US$
-    let fxRate = Number(q.fx || body.fx) || 4200;
-    if (/us\$|usd|usdc|usdt/i.test(`${title} ${text}`)) {
+    const rawFx = Number(q.fx || body.fx);
+    let fxRate = Number.isFinite(rawFx) && rawFx >= 100 && rawFx <= 100000 ? rawFx : 4200;
+    if (/us\$|usd|usdc|usdt/i.test(`${cleanTitle} ${cleanText}`)) {
       try {
         const fxRes = await fetch('https://open.er-api.com/v6/latest/USD');
         if (fxRes.ok) {
           const fxJson = await fxRes.json();
-          if (fxJson && fxJson.rates && fxJson.rates.COP) {
-            fxRate = Number(fxJson.rates.COP);
+          const parsed = Number(fxJson && fxJson.rates && fxJson.rates.COP);
+          if (Number.isFinite(parsed) && parsed >= 100 && parsed <= 100000) {
+            fxRate = parsed;
           }
         }
       } catch (_) {}
@@ -92,20 +108,20 @@ export default async function handler(req, res) {
         'Authorization': `Bearer ${SB_KEY}`
       },
       body: JSON.stringify({
-        p_token: String(token).trim(),
-        p_text: String(text).trim(),
-        p_title: String(title).trim(),
-        p_app: String(app).trim(),
+        p_token: cleanToken,
+        p_text: cleanText,
+        p_title: cleanTitle,
+        p_app: cleanApp,
         p_fx: fxRate
       })
     });
 
     const data = await rpcRes.json();
     return res.status(rpcRes.ok ? 200 : 400).json(data);
-  } catch (err) {
+  } catch (_) {
     return res.status(500).json({
       ok: false,
-      error: err && err.message ? err.message : 'Internal server error while processing bank notification'
+      error: 'Internal server error while processing bank notification.'
     });
   }
 };

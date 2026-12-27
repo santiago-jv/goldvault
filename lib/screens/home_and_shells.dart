@@ -65,28 +65,62 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
 
   void _openMovementSheet({MovementModel? editing, MovementModel? prefilled}) {
     if (editing != null && editing.isSpecializedType) {
+      final c = GVColors.of(context);
+      final typeLabel = switch (editing.typeEnum) {
+        MovementType.transfer => 'Transferencia',
+        MovementType.adjustment => 'Ajuste de saldo',
+        MovementType.cardPayment => 'Pago de tarjeta',
+        MovementType.loanPayment => 'Pago de préstamo',
+        _ => editing.typeEnum.labelEs,
+      };
+      final typeColor = switch (editing.typeEnum) {
+        MovementType.transfer => c.blue,
+        MovementType.adjustment => c.mut,
+        MovementType.cardPayment || MovementType.loanPayment => c.acc,
+        _ => c.acc,
+      };
+      final amountText = editing.typeEnum == MovementType.adjustment
+          ? formatAdjustmentAmount(editing)
+          : formatMoney(editing.amount);
       showModalBottomSheet<void>(
         context: context,
+        backgroundColor: c.card,
         showDragHandle: true,
         useSafeArea: true,
-        builder: (context) => SafeArea(
+        constraints: const BoxConstraints(maxWidth: 520),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        builder: (sheetCtx) => SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  editing.desc.isEmpty ? 'Detalle del movimiento' : editing.desc,
-                  style: Theme.of(context).textTheme.titleLarge,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: GVPillBadge(label: typeLabel, color: typeColor),
                 ),
                 const SizedBox(height: 12),
+                Text(
+                  editing.desc.isEmpty ? 'Detalle del movimiento' : editing.desc,
+                  style: GVTxt.h2(c),
+                ),
+                const SizedBox(height: 10),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    formatMoney(editing.amount),
-                    style: GVTxt.display(GVColors.of(context)),
+                    amountText,
+                    style: GVTxt.display(
+                      c,
+                      color:
+                          editing.typeEnum == MovementType.adjustment &&
+                              (editing.signedAmount ?? 0) > 0
+                          ? c.green
+                          : c.txt,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -97,10 +131,18 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
                     if (editing.typeEnum == MovementType.transfer && editing.source != null)
                       '→ ${editing.source}',
                   ].join(' · '),
+                  style: GVTxt.sm(c, color: c.mut),
                 ),
-                const SizedBox(height: 18),
-                const Text(
+                const SizedBox(height: 16),
+                Text(
                   'Este registro está vinculado a un saldo. Para evitar descuadres, aquí solo puedes consultarlo.',
+                  style: GVTxt.xs(c, color: c.mut),
+                ),
+                const SizedBox(height: 20),
+                GVPillButton(
+                  label: 'Entendido',
+                  variant: GVPillButtonVariant.secondary,
+                  onPressed: () => Navigator.pop(sheetCtx),
                 ),
               ],
             ),
@@ -263,15 +305,9 @@ class _DesktopNavigation extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Icon(Icons.account_balance_wallet_rounded, color: c.acc, size: 26),
-                  const SizedBox(width: 10),
-                  Flexible(child: Text('GoldVault', style: GVTxt.h2(c))),
-                ],
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: GoldVaultLogo(fontSize: GVTxt.fsH2),
             ),
             const SizedBox(height: 32),
             for (final (index, item) in sections.indexed)

@@ -14,8 +14,11 @@
   - Enforces Google OAuth (`supabase_flutter`) with automatic sync recovery: failed cloud mutations are persisted in a local pending queue and flushed in causal order before pulling remote state, preventing unsynced edits from being overwritten and preventing initial sync failures from routing existing users to onboarding.
 - **Standardized 8-Tier Typographic System (`GVTxt`)**:
   - Strict typographic hierarchy (`display`, `h1`, `h2`, `h3`, `body`, `sm`, `xs`, `xs2`) across light (*Warm Ivory*) and dark (*Obsidian + Liquid Gold*) themes.
-- **Spaces, Goals, Budgets & Natural Language Quick Entry**:
-  - Multi-space architecture with custom categories, category budget caps, savings goals, 6-month trend bar charts, and natural language expense parsing (e.g., `20 mil almuerzo en nequi`).
+- **Canonical Financial Ledger (`Disponible real`) & Custom Cycles (`1–28`)**:
+  - Computes `Disponible real` (`real_available`) on the active cycle from non-excluded liquid accounts minus savings (`savings` + `pocket`), open pending expenses (in-cycle + upcoming), scheduled loan installments, and credit card debt; falls back to cycle flow (`Libre este mes` / `Libre al cierre`) on historical or future cycles.
+  - Supports excluded accounts with custody notes, savings pockets (`annual_rate` % E.A.), 3 goal tracking modes (`account`, `manual`, `movements`), and signed centavo adjustments.
+- **Growth, Retention & AI Connectivity (`goldvault-api` v2.3.0 + 37 MCP tools)**:
+  - Connects via `ApiCloudAdapter` to `https://goldvault-api.vercel.app`, with per-user API keys, Web Push VAPID notifications (`web/push-sw.js`), Resend daily email digests, PostHog analytics, and in-app feedback.
 
 ## Repository Structure
 
@@ -78,8 +81,8 @@ Configure these repository secrets in GitHub Settings:
 ## Development & Build Commands
 
 ```bash
-# Run static analysis and unit/widget tests
-flutter analyze --no-fatal-infos
+# Run strict static analysis and unit/widget tests
+flutter analyze --fatal-infos
 flutter test
 
 # Build Web production bundle (deployed to Vercel)

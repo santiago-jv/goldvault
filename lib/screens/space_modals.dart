@@ -490,62 +490,144 @@ void showCustomizeSpaceSheet(BuildContext context, GoldVaultState state) {
   });
 }
 
-/// Displays an Apple-style bottom sheet for creating a new savings goal.
-void showAddGoalSheet(BuildContext context, GoldVaultState state) {
+/// Displays an Apple-style bottom sheet for creating or editing a savings goal.
+void showAddGoalSheet(BuildContext context, GoldVaultState state, {GoalItem? editing}) {
   final c = GVColors.of(context);
-  final nameCtrl = TextEditingController();
-  final targetCtrl = TextEditingController();
-  showModalBottomSheet(
+  final nameCtrl = TextEditingController(text: editing?.name ?? '');
+  final targetCtrl = TextEditingController(
+    text: editing != null && editing.target > 0 ? editing.target.toString() : '',
+  );
+  final savedCtrl = TextEditingController(
+    text: editing?.savedOverride != null
+        ? (editing!.savedOverride! % 1 == 0
+              ? editing.savedOverride!.round().toString()
+              : editing.savedOverride!.toStringAsFixed(2))
+        : '',
+  );
+  String? linkedAccountId = editing?.linkedAccountId;
+  final availableAccounts = state.spaceAccounts;
+
+  showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: c.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4.5,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: c.lineStrong,
-                borderRadius: BorderRadius.circular(GVRadius.pill),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4.5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: c.lineStrong,
+                    borderRadius: BorderRadius.circular(GVRadius.pill),
+                  ),
+                ),
               ),
-            ),
+              Text(editing == null ? 'Nueva meta de ahorro' : 'Editar meta', style: GVTxt.h2(c)),
+              const SizedBox(height: 14),
+              GVTextField(controller: nameCtrl, hintText: 'Nombre (ej: Viaje, Moto, Fondo)'),
+              const SizedBox(height: 10),
+              GVTextField(
+                controller: targetCtrl,
+                hintText: 'Monto objetivo en COP',
+                keyboardType: TextInputType.number,
+              ),
+              if (availableAccounts.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'CUENTA O BOLSILLO VINCULADO (OPCIONAL)',
+                  style: GVTxt.xs2(
+                    c,
+                    color: c.tertiary,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Ninguna'),
+                      selected: linkedAccountId == null || linkedAccountId!.isEmpty,
+                      onSelected: (_) => setSheet(() => linkedAccountId = null),
+                    ),
+                    for (final acct in availableAccounts)
+                      ChoiceChip(
+                        label: Text(acct.name),
+                        selected: linkedAccountId == acct.id || linkedAccountId == acct.name,
+                        onSelected: (_) => setSheet(() => linkedAccountId = acct.id),
+                      ),
+                  ],
+                ),
+              ],
+              if (linkedAccountId == null || linkedAccountId!.isEmpty) ...[
+                const SizedBox(height: 12),
+                GVTextField(
+                  controller: savedCtrl,
+                  hintText: 'Ahorro manual en COP (opcional)',
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Déjalo vacío para calcular el avance con tus movimientos de ahorro.',
+                  style: GVTxt.xs(c, color: c.mut),
+                ),
+              ],
+              const SizedBox(height: 18),
+              GVPillButton(
+                label: editing == null ? 'Guardar meta' : 'Guardar cambios',
+                onPressed: () {
+                  final nm = nameCtrl.text.trim();
+                  final tg = int.tryParse(targetCtrl.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+                  if (nm.isEmpty || tg <= 0) return;
+                  final cleanSaved = savedCtrl.text.trim().replaceAll(',', '.');
+                  final parsedSaved =
+                      (linkedAccountId == null || linkedAccountId!.isEmpty) && cleanSaved.isNotEmpty
+                      ? double.tryParse(cleanSaved)
+                      : null;
+                  if (editing == null) {
+                    final g = GoalItem(
+                      id: genId('goal'),
+                      name: nm,
+                      target: tg,
+                      savedOverride: parsedSaved != null && parsedSaved >= 0 ? parsedSaved : null,
+                      linkedAccountId: linkedAccountId,
+                    );
+                    state.curSpace.goals.add(g);
+                    state.pushGoal(g, state.curSpace.id);
+                  } else {
+                    editing.name = nm;
+                    editing.target = tg;
+                    editing.linkedAccountId = linkedAccountId;
+                    editing.savedOverride = parsedSaved != null && parsedSaved >= 0
+                        ? parsedSaved
+                        : null;
+                    state.pushGoal(editing, state.curSpace.id);
+                  }
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
           ),
-          Text('Nueva meta de ahorro', style: GVTxt.h2(c)),
-          const SizedBox(height: 14),
-          GVTextField(controller: nameCtrl, hintText: 'Nombre (ej: Viaje, Moto, Fondo)'),
-          const SizedBox(height: 10),
-          GVTextField(
-            controller: targetCtrl,
-            hintText: 'Monto objetivo en COP',
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: 18),
-          GVPillButton(
-            label: 'Guardar meta',
-            onPressed: () {
-              final nm = nameCtrl.text.trim();
-              final tg = int.tryParse(targetCtrl.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
-              if (nm.isEmpty || tg <= 0) return;
-              final g = GoalItem(id: genId('goal'), name: nm, target: tg);
-              state.curSpace.goals.add(g);
-              state.pushGoal(g, state.curSpace.id);
-              Navigator.pop(ctx);
-            },
-          ),
-        ],
+        ),
       ),
     ),
   ).whenComplete(() {
     nameCtrl.dispose();
     targetCtrl.dispose();
+    savedCtrl.dispose();
   });
 }

@@ -11,7 +11,7 @@ import 'space_modals.dart';
 /// Displays the cycle free-cash projection breakdown modal sheet.
 void showCycleBreakdownSheet(BuildContext context, GoldVaultState st) {
   final c = GVColors.of(context);
-  final useReal = st.hasRealAccountBalances;
+  final useReal = st.showRealAvailableHero;
   final lines = useReal
       ? [
           ('Saldo en bancos (excl. ahorros)', st.totalLiquidBalanceCop - st.savingsBalanceCop),

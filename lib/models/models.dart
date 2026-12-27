@@ -226,22 +226,24 @@ class GoalItem {
     this.achievedAt,
   });
 
-  factory GoalItem.fromJson(Map<String, dynamic> j) => GoalItem(
-    id: (j['id'] ?? genId('goal')).toString(),
-    name: (j['name'] ?? 'Meta').toString(),
-    target: (num.tryParse(j['target']?.toString() ?? '0') ?? 0).round(),
-    savedOverride: (j['saved_override'] ?? j['saved']) != null
-        ? double.tryParse((j['saved_override'] ?? j['saved']).toString())
-        : null,
-    linkedAccountId: j['linked_account_id']?.toString() ?? j['linkedAccountId']?.toString(),
-    achievedAt: j['achievedAt']?.toString() ?? j['achieved_at']?.toString(),
-  );
+  factory GoalItem.fromJson(Map<String, dynamic> j) {
+    final hasExplicitOverride = j.containsKey('saved_override') || j.containsKey('tracking_mode');
+    final rawSaved = hasExplicitOverride ? j['saved_override'] : j['saved'];
+    return GoalItem(
+      id: (j['id'] ?? genId('goal')).toString(),
+      name: (j['name'] ?? 'Meta').toString(),
+      target: (num.tryParse(j['target']?.toString() ?? '0') ?? 0).round(),
+      savedOverride: rawSaved != null ? double.tryParse(rawSaved.toString()) : null,
+      linkedAccountId: j['linked_account_id']?.toString() ?? j['linkedAccountId']?.toString(),
+      achievedAt: j['achievedAt']?.toString() ?? j['achieved_at']?.toString(),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'target': target,
-    'saved_override': ?savedOverride,
+    'saved_override': savedOverride,
     'linked_account_id': ?linkedAccountId,
     'achievedAt': achievedAt,
   };
@@ -754,6 +756,30 @@ class FxInfo {
   Map<String, dynamic> toJson() => {'ccy': ccy, 'amount': amount, 'rate': rate};
 }
 
+final NumberFormat _copDecimalFormatter = NumberFormat('#,##0.00', 'es_CO');
+
+/// Formats balance adjustment amounts preserving sign and centavos when available.
+String formatAdjustmentAmount(MovementModel m) {
+  final fx = m.fx;
+  final isUsd = fx != null && CurrencyCode.fromWire(fx.ccy) == CurrencyCode.usd;
+  if (isUsd) {
+    final signed = m.signedAmount;
+    if (signed != null) {
+      final sign = signed > 0 ? '+' : (signed < 0 ? '−' : '');
+      return '$sign${_usdFormatter.format(signed.abs()).replaceFirst(RegExp(r'^'), 'US\$')}';
+    }
+    return '± ${formatCurrency(fx.amount, CurrencyCode.usd.wireValue)}';
+  }
+  final signed = m.signedAmount;
+  if (signed == null) {
+    return '± ${formatMoney(m.amount)}';
+  }
+  final sign = signed > 0 ? '+' : (signed < 0 ? '−' : '');
+  final abs = signed.abs();
+  final formatted = (abs % 1) > 0.0001 ? '\$${_copDecimalFormatter.format(abs)}' : formatMoney(abs);
+  return '$sign$formatted';
+}
+
 class MovementModel {
   String id;
   String space;
@@ -762,6 +788,7 @@ class MovementModel {
   String type; // 'expense' | 'saving' | 'income' | 'transfer' | 'adjustment' | 'card_payment' | 'loan_payment'
   String desc;
   int amount;
+  double? signedAmount;
   String? category;
   String? account;
   String paymentMethod; // 'account' | 'credit_card'
@@ -791,6 +818,7 @@ class MovementModel {
     required this.type,
     required this.desc,
     required this.amount,
+    this.signedAmount,
     this.category,
     this.account,
     this.paymentMethod = 'account',
@@ -826,6 +854,9 @@ class MovementModel {
       type: (r['type'] ?? 'expense').toString(),
       desc: (r['desc'] ?? '').toString(),
       amount: (num.tryParse(r['amount']?.toString() ?? '0') ?? 0).round(),
+      signedAmount: r['signed_amount'] != null
+          ? double.tryParse(r['signed_amount'].toString())
+          : null,
       category: r['category']?.toString(),
       account: r['account']?.toString(),
       paymentMethod: (r['payment_method'] ?? r['paymentMethod'] ?? 'account').toString(),
@@ -852,6 +883,7 @@ class MovementModel {
     'type': type,
     'desc': desc.isEmpty ? null : desc,
     'amount': amount,
+    if (signedAmount != null) 'signed_amount': signedAmount,
     'category': category,
     'account': account,
     'payment_method': paymentMethod,

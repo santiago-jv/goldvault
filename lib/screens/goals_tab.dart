@@ -45,11 +45,23 @@ class GoalsTab extends StatelessWidget {
             final pct = g.target > 0 ? ((saved / g.target) * 100).clamp(0.0, 100.0) : 0.0;
             final done = pct >= 100;
             final accent = done ? c.green : c.blue;
+            final linkedRef = (g.linkedAccountId ?? '').trim();
+            AccountItem? linkedAcct;
+            if (linkedRef.isNotEmpty) {
+              final normRef = normText(linkedRef);
+              for (final a in state.spaceAccounts) {
+                if (a.id == linkedRef || normText(a.name) == normRef) {
+                  linkedAcct = a;
+                  break;
+                }
+              }
+            }
             return GVFadeSlideIn(
               index: idx,
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: GVCard(
+                  onTap: () => showAddGoalSheet(context, state, editing: g),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -58,29 +70,52 @@ class GoalsTab extends StatelessWidget {
                           _GoalIconBadge(done: done, accent: accent),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Text(
-                              g.name,
-                              style: GVTxt.h3(c),
-                              overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(g.name, style: GVTxt.h3(c), overflow: TextOverflow.ellipsis),
+                                if (linkedAcct != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Vinculada a ${linkedAcct.name}',
+                                    style: GVTxt.xs2(c, color: c.blue, weight: FontWeight.w600),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           GVPillBadge(label: '${pct.toStringAsFixed(0)}%', color: accent),
+                          IconButton(
+                            onPressed: () => showAddGoalSheet(context, state, editing: g),
+                            icon: Icon(Icons.edit_outlined, size: 18, color: c.mut),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'Editar meta',
+                          ),
                           IconButton(
                             onPressed: () async {
                               final confirmed = await showDialog<bool>(
                                 context: context,
                                 builder: (dialog) => AlertDialog(
-                                  title: const Text('¿Eliminar meta?'),
-                                  content: Text('Eliminarás «${g.name}» de tus metas.'),
+                                  backgroundColor: c.card,
+                                  title: Text('¿Eliminar meta?', style: GVTxt.h3(c)),
+                                  content: Text(
+                                    'Eliminarás «${g.name}» de tus metas.',
+                                    style: GVTxt.sm(c),
+                                  ),
                                   actions: [
                                     TextButton(
                                       onPressed: () => Navigator.pop(dialog, false),
-                                      child: const Text('Cancelar'),
+                                      child: Text('Cancelar', style: GVTxt.sm(c, color: c.mut)),
                                     ),
                                     TextButton(
                                       onPressed: () => Navigator.pop(dialog, true),
-                                      child: Text('Eliminar', style: TextStyle(color: c.red)),
+                                      child: Text(
+                                        'Eliminar',
+                                        style: GVTxt.sm(c, color: c.red, weight: FontWeight.w600),
+                                      ),
                                     ),
                                   ],
                                 ),
