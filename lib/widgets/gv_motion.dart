@@ -24,13 +24,14 @@ class GVMotion {
 }
 
 /// Tactile pressable wrapper driven by real [SpringSimulation] physics on release
-/// with optional light haptic feedback, respecting reduced-motion preferences.
+/// with optional light haptic feedback, keyboard focus ring, and reduced-motion support.
 class GVSpringTap extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final bool enabled;
   final double pressedScale;
   final bool haptic;
+  final double focusBorderRadius;
 
   const GVSpringTap({
     super.key,
@@ -39,6 +40,7 @@ class GVSpringTap extends StatefulWidget {
     this.enabled = true,
     this.pressedScale = 0.95,
     this.haptic = false,
+    this.focusBorderRadius = GVRadius.control,
   });
 
   @override
@@ -47,6 +49,8 @@ class GVSpringTap extends StatefulWidget {
 
 class _GVSpringTapState extends State<GVSpringTap> with SingleTickerProviderStateMixin {
   late final AnimationController _scaleCtrl;
+  bool _focused = false;
+  bool _showFocusHighlight = false;
 
   @override
   void initState() {
@@ -95,26 +99,62 @@ class _GVSpringTapState extends State<GVSpringTap> with SingleTickerProviderStat
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (!widget.enabled) return widget.child;
     final active = !reduceMotion;
+    final c = GVColors.of(context);
     final scaled = AnimatedBuilder(
       animation: _scaleCtrl,
       builder: (context, child) => Transform.scale(scale: _scaleCtrl.value, child: child),
       child: widget.child,
     );
 
-    return Listener(
-      onPointerDown: active ? (_) => _pressDown(reduceMotion) : null,
-      onPointerUp: active ? (_) => _releaseSpring(reduceMotion) : null,
-      onPointerCancel: active ? (_) => _releaseSpring(reduceMotion) : null,
-      child: widget.onTap != null
-          ? GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (widget.haptic) HapticFeedback.selectionClick();
-                widget.onTap?.call();
-              },
-              child: scaled,
-            )
-          : scaled,
+    if (widget.onTap == null) {
+      return Listener(
+        onPointerDown: active ? (_) => _pressDown(reduceMotion) : null,
+        onPointerUp: active ? (_) => _releaseSpring(reduceMotion) : null,
+        onPointerCancel: active ? (_) => _releaseSpring(reduceMotion) : null,
+        child: scaled,
+      );
+    }
+
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: (show) {
+        if (_showFocusHighlight != show) setState(() => _showFocusHighlight = show);
+      },
+      onShowHoverHighlight: (_) {},
+      onFocusChange: (focused) {
+        if (_focused != focused) setState(() => _focused = focused);
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            if (widget.haptic) HapticFeedback.selectionClick();
+            widget.onTap?.call();
+            return null;
+          },
+        ),
+      },
+      child: Listener(
+        onPointerDown: active ? (_) => _pressDown(reduceMotion) : null,
+        onPointerUp: active ? (_) => _releaseSpring(reduceMotion) : null,
+        onPointerCancel: active ? (_) => _releaseSpring(reduceMotion) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (widget.haptic) HapticFeedback.selectionClick();
+            widget.onTap?.call();
+          },
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.focusBorderRadius),
+              border: _focused && _showFocusHighlight
+                  ? Border.all(color: c.focusRing, width: 2)
+                  : null,
+            ),
+            child: scaled,
+          ),
+        ),
+      ),
     );
   }
 }

@@ -6,10 +6,8 @@ import 'package:goldvault/models/models.dart';
 import 'package:goldvault/screens/home_and_shells.dart';
 import 'package:goldvault/services/analytics_service.dart';
 import 'package:goldvault/state/app_state.dart';
-import 'package:goldvault/theme/gold_theme.dart';
 import 'package:goldvault/widgets/charts.dart';
 import 'package:goldvault/widgets/gv_components.dart';
-import 'package:goldvault/widgets/gv_motion.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 void main() {

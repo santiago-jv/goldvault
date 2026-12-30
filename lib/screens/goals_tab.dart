@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
-import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
-import '../widgets/gv_motion.dart';
 import 'space_modals.dart';
 
 class GoalsTab extends StatelessWidget {
@@ -18,22 +16,17 @@ class GoalsTab extends StatelessWidget {
     final goals = state.curSpace.goals;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+      padding: GVSpacing.screenPadding,
       children: [
         Text('Metas', style: GVTxt.h1(c)),
-        const SizedBox(height: 16),
+        const SizedBox(height: GVSpacing.md),
         if (goals.isEmpty)
-          GVFadeSlideIn(
+          const GVFadeSlideIn(
             index: 0,
-            child: GVCard(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
-              child: Column(
-                children: [
-                  Icon(Icons.track_changes_rounded, size: 32, color: c.tertiary),
-                  const SizedBox(height: 10),
-                  Text('Aún no has definido metas de ahorro.', style: GVTxt.sm(c)),
-                ],
-              ),
+            child: GVEmptyState(
+              icon: Icons.track_changes_rounded,
+              title: 'Aún no has definido metas de ahorro.',
+              subtitle: 'Crea una meta para seguir tu progreso ciclo a ciclo.',
             ),
           )
         else
@@ -59,8 +52,9 @@ class GoalsTab extends StatelessWidget {
             return GVFadeSlideIn(
               index: idx,
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.only(bottom: GVSpacing.s14),
                 child: GVCard(
+                  semanticLabel: '${g.name}, ${pct.toStringAsFixed(0)} por ciento completado',
                   onTap: () => showAddGoalSheet(context, state, editing: g),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,31 +90,14 @@ class GoalsTab extends StatelessWidget {
                           ),
                           IconButton(
                             onPressed: () async {
-                              final confirmed = await showDialog<bool>(
+                              final confirmed = await showGVConfirmDialog(
                                 context: context,
-                                builder: (dialog) => AlertDialog(
-                                  backgroundColor: c.card,
-                                  title: Text('¿Eliminar meta?', style: GVTxt.h3(c)),
-                                  content: Text(
-                                    'Eliminarás «${g.name}» de tus metas.',
-                                    style: GVTxt.sm(c),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(dialog, false),
-                                      child: Text('Cancelar', style: GVTxt.sm(c, color: c.mut)),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(dialog, true),
-                                      child: Text(
-                                        'Eliminar',
-                                        style: GVTxt.sm(c, color: c.red, weight: FontWeight.w600),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                title: '¿Eliminar meta?',
+                                message: 'Eliminarás «${g.name}» de tus metas.',
+                                confirmLabel: 'Eliminar',
+                                destructive: true,
                               );
-                              if (confirmed == true && context.mounted) {
+                              if (confirmed && context.mounted) {
                                 await state.deleteGoal(g.id);
                               }
                             },
@@ -218,7 +195,7 @@ class _GoalIconBadgeState extends State<_GoalIconBadge> with SingleTickerProvide
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final badge = GVSquircleIcon(
       size: 38,
-      radius: 11,
+      radius: GVRadius.squircle,
       backgroundColor: widget.accent.withValues(alpha: 0.12),
       borderColor: widget.accent.withValues(alpha: 0.24),
       child: Icon(
@@ -235,7 +212,7 @@ class _GoalIconBadgeState extends State<_GoalIconBadge> with SingleTickerProvide
       builder: (context, child) {
         return Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(GVRadius.squircle + 2),
             boxShadow: [
               BoxShadow(
                 color: widget.accent.withValues(alpha: 0.12 + 0.16 * _pulse.value),

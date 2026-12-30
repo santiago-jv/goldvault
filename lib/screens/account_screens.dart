@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
-import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
 
 class OfflineGuardScreen extends StatelessWidget {
@@ -27,9 +26,9 @@ class OfflineGuardScreen extends StatelessWidget {
                   children: [
                     GVSquircleIcon(
                       size: 56,
-                      radius: 16,
-                      backgroundColor: c.amber.withValues(alpha: 0.12),
-                      borderColor: c.amber.withValues(alpha: 0.28),
+                      radius: GVRadius.card,
+                      backgroundColor: c.warningBg,
+                      borderColor: c.warningBorder,
                       child: Icon(Icons.cloud_off_rounded, size: 28, color: c.amber),
                     ),
                     const SizedBox(height: 18),
@@ -89,9 +88,9 @@ class SyncErrorScreen extends StatelessWidget {
                   children: [
                     GVSquircleIcon(
                       size: 56,
-                      radius: 16,
-                      backgroundColor: c.amber.withValues(alpha: 0.12),
-                      borderColor: c.amber.withValues(alpha: 0.28),
+                      radius: GVRadius.card,
+                      backgroundColor: c.warningBg,
+                      borderColor: c.warningBorder,
                       child: Icon(Icons.sync_problem_rounded, size: 28, color: c.amber),
                     ),
                     const SizedBox(height: 18),
@@ -184,12 +183,8 @@ class GoogleLoginScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 26),
                     Material(
-                      color: Colors.white,
-                      shape: StadiumBorder(
-                        side: BorderSide(
-                          color: c.isDark ? const Color(0x2EFFFFFF) : const Color(0x22000000),
-                        ),
-                      ),
+                      color: c.googleButtonBg,
+                      shape: StadiumBorder(side: BorderSide(color: c.googleButtonBorder)),
                       child: InkWell(
                         onTap: () => state.googleLogin(),
                         customBorder: const StadiumBorder(),
@@ -208,7 +203,7 @@ class GoogleLoginScreen extends StatelessWidget {
                                   style: GVTxt.body(
                                     c,
                                     weight: FontWeight.w600,
-                                    color: const Color(0xFF1D1D1F),
+                                    color: c.googleButtonFg,
                                   ),
                                 ),
                               ),
@@ -253,7 +248,7 @@ class GoogleLoginScreen extends StatelessWidget {
       children: [
         GVSquircleIcon(
           size: 36,
-          radius: 10,
+          radius: GVRadius.control - 2,
           backgroundColor: color.withValues(alpha: 0.12),
           borderColor: color.withValues(alpha: 0.24),
           child: Icon(icon, size: 18, color: color),
@@ -358,7 +353,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const TextSpan(text: '¿Cómo quieres '),
               TextSpan(
                 text: 'empezar?',
-                style: TextStyle(color: c.acc),
+                style: GVTxt.h1(c, color: c.acc),
               ),
             ],
           ),
@@ -441,8 +436,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 14),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: GVSpacing.xs + 2,
+          runSpacing: GVSpacing.xs + 2,
           alignment: WrapAlignment.center,
           children: [
             for (final (day, label) in [
@@ -453,18 +448,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               (20, 'Día 20'),
               (25, 'Día 25'),
             ])
-              ChoiceChip(
-                label: Text(label),
+              GVChip(
+                label: label,
                 selected: _cycleDay == day,
-                selectedColor: c.acc,
-                backgroundColor: c.card2,
-                side: BorderSide(color: _cycleDay == day ? c.acc : c.line),
-                labelStyle: GVTxt.xs(
-                  c,
-                  weight: FontWeight.w600,
-                  color: _cycleDay == day ? c.ink : c.txt,
-                ),
-                onSelected: (_) => setState(() => _cycleDay = day),
+                variant: GVChipVariant.filter,
+                compact: true,
+                onTap: () => setState(() => _cycleDay = day),
               ),
           ],
         ),
@@ -605,7 +594,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         children: [
           GVSquircleIcon(
             size: 46,
-            radius: 14,
+            radius: GVRadius.md,
             backgroundColor: highlighted ? c.acc.withValues(alpha: 0.14) : c.card2,
             borderColor: highlighted ? c.acc.withValues(alpha: 0.3) : c.line,
             child: Icon(icon, color: highlighted ? c.acc : c.txt, size: 22),

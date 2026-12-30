@@ -157,33 +157,36 @@ class _TrendChartWidgetState extends State<TrendChartWidget> {
               : const SizedBox(key: ValueKey('sel-none'), height: 4),
         ),
         RepaintBoundary(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => _handleTap(d, constraints.maxWidth, data.length),
-                child: SizedBox(
-                  height: 158,
-                  width: double.infinity,
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey('trend-${widget.currentYm}'),
-                    tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
-                    duration: reduceMotion ? Duration.zero : GVMotion.chart,
-                    curve: GVMotion.emphatic,
-                    builder: (context, progress, _) {
-                      return CustomPaint(
-                        painter: _TrendBarPainter(
-                          data: data,
-                          colors: c,
-                          progress: progress,
-                          selectedIndex: activeIdx,
-                        ),
-                      );
-                    },
+          child: Semantics(
+            label: 'Gráfico de tendencia de ingresos y gastos de los últimos 6 ciclos',
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => _handleTap(d, constraints.maxWidth, data.length),
+                  child: SizedBox(
+                    height: 158,
+                    width: double.infinity,
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('trend-${widget.currentYm}'),
+                      tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
+                      duration: reduceMotion ? Duration.zero : GVMotion.chart,
+                      curve: GVMotion.emphatic,
+                      builder: (context, progress, _) {
+                        return CustomPaint(
+                          painter: _TrendBarPainter(
+                            data: data,
+                            colors: c,
+                            progress: progress,
+                            selectedIndex: activeIdx,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -206,7 +209,10 @@ class _TrendChartWidgetState extends State<TrendChartWidget> {
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(color: dotColor, borderRadius: BorderRadius.circular(3)),
+          decoration: BoxDecoration(
+            color: dotColor,
+            borderRadius: BorderRadius.circular(GVRadius.xs / 2),
+          ),
         ),
         const SizedBox(width: 6),
         Text(label, style: GVTxt.xs(c)),
@@ -248,7 +254,12 @@ class _TrendBarPainter extends CustomPainter {
     final maxTp = TextPainter(
       text: TextSpan(
         text: formatCompact(maxVal),
-        style: TextStyle(color: colors.mut, fontSize: 10, fontWeight: FontWeight.w700),
+        style: GVTxt.xs2(
+          colors,
+          color: colors.mut,
+          weight: FontWeight.w700,
+          tabular: true,
+        ).copyWith(fontSize: 10),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -270,7 +281,7 @@ class _TrendBarPainter extends CustomPainter {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(x0 + 1, top - 4, slot - 2, base - top + 6),
-            const Radius.circular(10),
+            const Radius.circular(GVRadius.control - 2),
           ),
           halo,
         );
@@ -292,8 +303,8 @@ class _TrendBarPainter extends CustomPainter {
         canvas.drawRRect(
           RRect.fromRectAndCorners(
             rect,
-            topLeft: const Radius.circular(5),
-            topRight: const Radius.circular(5),
+            topLeft: const Radius.circular(GVSpacing.xxs + 1),
+            topRight: const Radius.circular(GVSpacing.xxs + 1),
           ),
           incPaint,
         );
@@ -314,8 +325,8 @@ class _TrendBarPainter extends CustomPainter {
         canvas.drawRRect(
           RRect.fromRectAndCorners(
             rect,
-            topLeft: const Radius.circular(5),
-            topRight: const Radius.circular(5),
+            topLeft: const Radius.circular(GVSpacing.xxs + 1),
+            topRight: const Radius.circular(GVSpacing.xxs + 1),
           ),
           expPaint,
         );
@@ -326,11 +337,11 @@ class _TrendBarPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: monLbl,
-          style: TextStyle(
+          style: GVTxt.xs2(
+            colors,
             color: isSelected ? colors.txt : colors.mut,
-            fontSize: 10,
-            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
-          ),
+            weight: isSelected ? FontWeight.w800 : FontWeight.w700,
+          ).copyWith(fontSize: 10),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -418,67 +429,73 @@ class _DonutChartWidgetState extends State<DonutChartWidget> {
       child: Row(
         children: [
           RepaintBoundary(
-            child: GestureDetector(
-              onTapUp: (details) => _handleRingTap(details, segs),
-              child: SizedBox(
-                width: 136,
-                height: 136,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
-                  duration: reduceMotion ? Duration.zero : GVMotion.chart,
-                  curve: GVMotion.emphatic,
-                  builder: (context, progress, child) {
-                    return TweenAnimationBuilder<double>(
-                      key: ValueKey<int?>(activeIdx),
-                      tween: Tween<double>(begin: 0.0, end: 1.0),
-                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
-                      curve: Curves.easeOutBack,
-                      builder: (context, selectT, _) {
-                        return CustomPaint(
-                          painter: _DonutPainter(
-                            segs: segs,
-                            total: widget.totalExpense,
-                            colors: c,
-                            progress: progress,
-                            selectedIndex: activeIdx,
-                            selectT: selectT,
-                          ),
-                          child: child,
-                        );
-                      },
-                    );
-                  },
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: AnimatedSwitcher(
-                        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: 0.88, end: 1.0).animate(anim),
+            child: Semantics(
+              label:
+                  'Gráfico de gastos por categoría. Total ${formatCompact(widget.totalExpense)}. Principal: ${segs.first.key}.',
+              child: GestureDetector(
+                onTapUp: (details) => _handleRingTap(details, segs),
+                child: SizedBox(
+                  width: 136,
+                  height: 136,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
+                    duration: reduceMotion ? Duration.zero : GVMotion.chart,
+                    curve: GVMotion.emphatic,
+                    builder: (context, progress, child) {
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey<int?>(activeIdx),
+                        tween: Tween<double>(begin: 0.0, end: 1.0),
+                        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
+                        curve: Curves.easeOutBack,
+                        builder: (context, selectT, _) {
+                          return CustomPaint(
+                            painter: _DonutPainter(
+                              segs: segs,
+                              total: widget.totalExpense,
+                              colors: c,
+                              progress: progress,
+                              selectedIndex: activeIdx,
+                              selectT: selectT,
+                            ),
                             child: child,
+                          );
+                        },
+                      );
+                    },
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: ScaleTransition(
+                              scale: Tween<double>(begin: 0.88, end: 1.0).animate(anim),
+                              child: child,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          key: ValueKey<String>(activeSeg?.key ?? 'total'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              activeSeg != null ? activeSeg.key.toUpperCase() : 'TOTAL',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GVTxt.xs2(c, letterSpacing: 0.8, color: activeColor),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              formatCompact(activeSeg?.value ?? widget.totalExpense),
-                              style: GVTxt.h3(
-                                c,
-                                tabular: true,
-                              ).copyWith(fontWeight: FontWeight.w800),
-                            ),
-                          ],
+                          child: Column(
+                            key: ValueKey<String>(activeSeg?.key ?? 'total'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                activeSeg != null ? activeSeg.key.toUpperCase() : 'TOTAL',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GVTxt.xs2(c, letterSpacing: 0.8, color: activeColor),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                formatCompact(activeSeg?.value ?? widget.totalExpense),
+                                style: GVTxt.h3(
+                                  c,
+                                  tabular: true,
+                                ).copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -498,7 +515,7 @@ class _DonutChartWidgetState extends State<DonutChartWidget> {
                 final dimmed = activeIdx != null && !isSelected;
                 return InkWell(
                   onTap: () => _toggleIndex(i),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(GVRadius.control - 2),
                   child: AnimatedOpacity(
                     duration: reduceMotion ? Duration.zero : GVMotion.fast,
                     opacity: dimmed ? 0.38 : 1.0,
@@ -507,7 +524,7 @@ class _DonutChartWidgetState extends State<DonutChartWidget> {
                       padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 7),
                       decoration: BoxDecoration(
                         color: isSelected ? col.withValues(alpha: 0.14) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(GVRadius.control - 2),
                       ),
                       child: Row(
                         children: [
@@ -517,7 +534,7 @@ class _DonutChartWidgetState extends State<DonutChartWidget> {
                             height: isSelected ? 10 : 8,
                             decoration: BoxDecoration(
                               color: col,
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(GVRadius.xs / 2),
                               boxShadow: isSelected && c.isDark
                                   ? [BoxShadow(color: col.withValues(alpha: 0.55), blurRadius: 6)]
                                   : null,

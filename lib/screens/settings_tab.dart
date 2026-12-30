@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
-import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
 import '../widgets/open_link.dart';
 import 'api_keys_sheet.dart';
@@ -25,19 +24,19 @@ class SettingsTab extends StatelessWidget {
     final c = GVColors.of(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+      padding: GVSpacing.screenPadding,
       children: [
         Text('Ajustes', style: GVTxt.h1(c)),
-        const SizedBox(height: 16),
+        const SizedBox(height: GVSpacing.md),
 
         // 1. Appearance
         GVCard(
-          margin: const EdgeInsets.only(bottom: 14),
+          margin: const EdgeInsets.only(bottom: GVSpacing.s14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const GVSectionHeader(title: 'Apariencia'),
-              const SizedBox(height: 12),
+              const SizedBox(height: GVSpacing.s12),
               GVSegmentedControl<ThemePreference>(
                 value: ThemePreference.fromWire(state.themePref),
                 items: [for (final pref in ThemePreference.values) (pref, pref.labelEs)],
@@ -49,7 +48,7 @@ class SettingsTab extends StatelessWidget {
 
         // 2. Account & Sync
         GVCard(
-          margin: const EdgeInsets.only(bottom: 14),
+          margin: const EdgeInsets.only(bottom: GVSpacing.s14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -57,7 +56,7 @@ class SettingsTab extends StatelessWidget {
                 children: [
                   GVSquircleIcon(
                     size: 44,
-                    radius: 22,
+                    radius: GVRadius.pill,
                     child: Text(
                       state.userDisplayName.isNotEmpty
                           ? state.userDisplayName[0].toUpperCase()
@@ -124,89 +123,51 @@ class SettingsTab extends StatelessWidget {
               const SizedBox(height: 12),
               Divider(height: 1, color: c.line),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(Icons.mail_outline_rounded, size: 17, color: c.mut),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Recordatorios por correo',
-                          style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
-                        ),
-                        Text(
-                          'Resumen semanal y alertas de cuotas próximas',
-                          style: GVTxt.xs(c, color: c.mut),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch.adaptive(
-                    value: state.emailDigestEnabled,
-                    activeTrackColor: c.acc,
-                    onChanged: (v) => state.setEmailDigestEnabled(v),
-                  ),
-                ],
+              GVToggleRow(
+                icon: Icons.mail_outline_rounded,
+                title: 'Recordatorios por correo',
+                subtitle: 'Resumen semanal y alertas de cuotas próximas',
+                value: state.emailDigestEnabled,
+                onChanged: (v) => state.setEmailDigestEnabled(v),
               ),
               if (state.supportsWebPush || state.needsIosHomeScreenForPush) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: GVSpacing.sm),
                 Divider(height: 1, color: c.line),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(Icons.notifications_none_rounded, size: 17, color: c.mut),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Notificaciones push',
-                            style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
-                          ),
-                          Text(
-                            state.needsIosHomeScreenForPush
-                                ? 'En iPhone, toca Compartir → Agregar a inicio para activar push'
-                                : 'Alertas de cuotas y resumen en este dispositivo',
-                            style: GVTxt.xs(c, color: c.mut),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (state.supportsWebPush)
-                      Switch.adaptive(
+                const SizedBox(height: GVSpacing.sm),
+                state.supportsWebPush
+                    ? GVToggleRow(
+                        icon: Icons.notifications_none_rounded,
+                        title: 'Notificaciones push',
+                        subtitle: 'Alertas de cuotas y resumen en este dispositivo',
                         value: state.webPushEnabled,
-                        activeTrackColor: c.acc,
                         onChanged: state.webPushBusy
                             ? null
                             : (v) async {
                                 try {
                                   await state.setWebPushEnabled(v);
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          v
-                                              ? 'Notificaciones push activadas en este dispositivo.'
-                                              : 'Notificaciones push desactivadas.',
-                                        ),
-                                      ),
+                                    showGVToast(
+                                      context,
+                                      v
+                                          ? 'Notificaciones push activadas en este dispositivo.'
+                                          : 'Notificaciones push desactivadas.',
+                                      tone: GVToastTone.success,
                                     );
                                   }
                                 } catch (e) {
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context)
-                                        .showSnackBar(SnackBar(content: Text('$e')));
+                                    showGVToast(context, '$e', tone: GVToastTone.error);
                                   }
                                 }
                               },
+                      )
+                    : const GVListRow(
+                        icon: Icons.notifications_none_rounded,
+                        title: 'Notificaciones push',
+                        subtitle: 'En iPhone, toca Compartir → Agregar a inicio para activar push',
                       ),
-                  ],
-                ),
                 if (state.webPushEnabled) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: GVSpacing.xs + 2),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
@@ -223,20 +184,17 @@ class SettingsTab extends StatelessWidget {
                         try {
                           final sent = await state.sendTestPush();
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  sent > 0
-                                      ? 'Notificación de prueba enviada.'
-                                      : 'No hay dispositivos suscritos activos.',
-                                ),
-                              ),
+                            showGVToast(
+                              context,
+                              sent > 0
+                                  ? 'Notificación de prueba enviada.'
+                                  : 'No hay dispositivos suscritos activos.',
+                              tone: sent > 0 ? GVToastTone.success : GVToastTone.info,
                             );
                           }
                         } catch (e) {
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(SnackBar(content: Text('$e')));
+                            showGVToast(context, '$e', tone: GVToastTone.error);
                           }
                         }
                       },
@@ -320,36 +278,14 @@ class SettingsTab extends StatelessWidget {
             children: [
               const GVSectionHeader(title: 'Espacio y categorías'),
               const SizedBox(height: 12),
-              GVCard(
-                radius: GVRadius.control,
-                color: c.card2,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              GVListRow(
+                surface: true,
+                icon: Icons.calendar_today_outlined,
+                title: 'Ciclo del mes',
+                subtitle: state.usesCustomCycle
+                    ? 'Inicia el día ${state.curSpace.cycleStartDay} (${cycleRangeLabel(state.cycleFrom, state.cycleTo)})'
+                    : 'Mes calendario (día 1)',
                 onTap: () => showCycleStartDaySheet(context, state),
-                child: Row(
-                  children: [
-                    Icon(Icons.calendar_today_outlined, size: 17, color: c.mut),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Ciclo del mes',
-                            style: GVTxt.sm(c, weight: FontWeight.w600, color: c.txt),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            state.usesCustomCycle
-                                ? 'Inicia el día ${state.curSpace.cycleStartDay} (${cycleRangeLabel(state.cycleFrom, state.cycleTo)})'
-                                : 'Mes calendario (día 1)',
-                            style: GVTxt.xs(c, color: c.mut),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, size: 18, color: c.mut),
-                  ],
-                ),
               ),
               const SizedBox(height: 12),
               Row(
@@ -408,82 +344,45 @@ class SettingsTab extends StatelessWidget {
     var category = 'idea';
     var sending = false;
     String? errorMsg;
-    showModalBottomSheet<void>(
+    showGVSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: c.card,
-      showDragHandle: true,
-      constraints: const BoxConstraints(maxWidth: 520),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        builder: (ctx, setModal) => GVSheetContainer(
+          title: 'Enviar comentarios',
+          subtitle: 'Tu mensaje llega directo al equipo con la versión y plataforma actual.',
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Enviar comentarios', style: GVTxt.h2(c)),
-              const SizedBox(height: 4),
-              Text(
-                'Tu mensaje llega directo al equipo con la versión y plataforma actual.',
-                style: GVTxt.sm(c, color: c.mut),
-              ),
-              const SizedBox(height: 14),
               Wrap(
-                spacing: 8,
+                spacing: GVSpacing.xs + 2,
+                runSpacing: GVSpacing.xs + 2,
                 children: [
                   for (final (key, label) in [
                     ('idea', 'Idea'),
                     ('bug', 'Error'),
                     ('other', 'Otro'),
                   ])
-                    ChoiceChip(
-                      label: Text(label),
+                    GVChip(
+                      label: label,
                       selected: category == key,
-                      selectedColor: c.acc,
-                      backgroundColor: c.card2,
-                      side: BorderSide(color: category == key ? c.acc : c.line),
-                      labelStyle: GVTxt.xs(
-                        c,
-                        weight: FontWeight.w600,
-                        color: category == key ? c.ink : c.txt,
-                      ),
-                      onSelected: (_) => setModal(() => category = key),
+                      compact: true,
+                      onTap: () => setModal(() => category = key),
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
-              TextField(
+              const SizedBox(height: GVSpacing.s12),
+              GVTextField(
                 controller: msgCtrl,
                 maxLines: 4,
                 minLines: 3,
+                errorText: errorMsg,
+                hintText: 'Cuéntanos qué mejorarías o qué ocurrió…',
                 onChanged: (_) {
                   if (errorMsg != null) setModal(() => errorMsg = null);
                 },
-                style: GVTxt.sm(c, color: c.txt),
-                decoration: InputDecoration(
-                  hintText: 'Cuéntanos qué mejorarías o qué ocurrió…',
-                  hintStyle: GVTxt.sm(c, color: c.mut),
-                  filled: true,
-                  fillColor: c.card2,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: c.line),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: c.line),
-                  ),
-                ),
               ),
-              if (errorMsg != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  errorMsg!,
-                  style: GVTxt.xs(c, color: c.red, weight: FontWeight.w600),
-                ),
-              ],
-              const SizedBox(height: 16),
+              const SizedBox(height: GVSpacing.md),
               GVPillButton(
                 label: sending ? 'Enviando…' : 'Enviar',
                 onPressed: sending
@@ -509,8 +408,10 @@ class SettingsTab extends StatelessWidget {
                             Navigator.pop(ctx);
                           }
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('¡Gracias! Recibimos tu comentario.')),
+                            showGVToast(
+                              context,
+                              '¡Gracias! Recibimos tu comentario.',
+                              tone: GVToastTone.success,
                             );
                           }
                         } catch (e) {
@@ -534,32 +435,20 @@ class SettingsTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              state.androidPermissionGranted
-                  ? Icons.check_circle_rounded
-                  : Icons.notifications_none_rounded,
-              color: state.androidPermissionGranted ? c.green : c.amber,
-              size: 20,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                state.androidPermissionGranted
-                    ? 'Lectura activa en segundo plano'
-                    : 'Permiso de notificaciones pendiente',
-                style: GVTxt.body(c, weight: FontWeight.w600),
-              ),
-            ),
-            if (state.androidPermissionGranted)
-              Switch(
+        state.androidPermissionGranted
+            ? GVToggleRow(
+                icon: Icons.check_circle_rounded,
+                iconColor: c.green,
+                title: 'Lectura activa en segundo plano',
                 value: state.androidListenerToggleOn,
-                activeThumbColor: c.green,
+                activeTrackColor: c.green,
                 onChanged: state.setAndroidListenerToggle,
+              )
+            : GVListRow(
+                icon: Icons.notifications_none_rounded,
+                iconColor: c.amber,
+                title: 'Permiso de notificaciones pendiente',
               ),
-          ],
-        ),
         const SizedBox(height: 12),
         if (!state.androidPermissionGranted) ...[
           Text(

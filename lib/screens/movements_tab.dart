@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
-import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
-import '../widgets/gv_motion.dart';
 
 class MovementsTab extends StatefulWidget {
   final GoldVaultState state;
@@ -100,58 +98,33 @@ class _MovementsTabState extends State<MovementsTab> {
         ),
         const SizedBox(height: 12),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: GVSpacing.xs + 2,
+          runSpacing: GVSpacing.xs + 2,
           children: filters.map((f) {
             final on = activeFilter == f;
-            return GVSpringTap(
+            return GVChip(
+              label: f.labelEs,
+              selected: on,
+              variant: GVChipVariant.filter,
+              compact: true,
               onTap: () => state.setMovFilter(f.wireValue),
-              pressedScale: 0.95,
-              haptic: true,
-              child: AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : GVMotion.fast,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: on ? c.acc : c.card,
-                  borderRadius: BorderRadius.circular(GVRadius.pill),
-                  border: Border.all(color: on ? c.acc : c.line),
-                ),
-                child: Text(
-                  f.labelEs,
-                  style: GVTxt.xs(
-                    c,
-                    weight: on ? FontWeight.w700 : FontWeight.w500,
-                    color: on ? c.ink : c.txt,
-                  ),
-                ),
-              ),
             );
           }).toList(),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: GVSpacing.md),
         if (list.isEmpty)
-          GVCard(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
-            child: Column(
-              children: [
-                Icon(Icons.receipt_long_rounded, size: 32, color: c.tertiary),
-                const SizedBox(height: 10),
-                Text(
-                  state.movQuery.isNotEmpty
-                      ? 'Nada coincide con tu búsqueda.'
-                      : 'Sin movimientos en este periodo.',
-                  style: GVTxt.sm(c),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+          GVEmptyState(
+            icon: Icons.receipt_long_rounded,
+            title: state.movQuery.isNotEmpty
+                ? 'Nada coincide con tu búsqueda.'
+                : 'Sin movimientos en este periodo.',
           ),
       ],
     );
     return ListView.builder(
       key: PageStorageKey('movements-${state.curSpace.id}-${state.ym}'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+      padding: GVSpacing.screenPadding,
       itemCount: list.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) return header;

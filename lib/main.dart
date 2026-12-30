@@ -222,7 +222,7 @@ class _StartupSplashScreenState extends State<_StartupSplashScreen>
                               width: 144,
                               height: 144,
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(40),
+                                borderRadius: BorderRadius.circular(GVRadius.sheet + GVSpacing.s12),
                                 border: Border.all(
                                   color: c.txt.withValues(alpha: rippleAlpha),
                                   width: 1.4,
@@ -255,22 +255,14 @@ class _StartupSplashScreenState extends State<_StartupSplashScreen>
                             height: 82,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: c.isDark ? c.card : const Color(0xFF0B0B0E),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: c.isDark ? c.lineStrong : const Color(0x1C000000),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: c.isDark ? 0.42 : 0.14),
-                                  blurRadius: 24,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
+                              color: c.splashBadgeBg,
+                              borderRadius: BorderRadius.circular(GVRadius.xl),
+                              border: Border.all(color: c.splashBadgeBorder),
+                              boxShadow: c.splashBadgeShadow,
                             ),
                             child: GoldVaultMark(
                               size: 44,
-                              color: const Color(0xFFF5F5F7),
+                              color: c.splashMarkFg,
                               progress: _markReveal.value,
                               sheenProgress: _sheenSweep.value,
                             ),

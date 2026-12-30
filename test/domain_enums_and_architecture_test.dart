@@ -191,4 +191,90 @@ void main() {
       );
     });
   });
+
+  group('Design system anti-drift guardrails', () {
+    List<String> scanViolations(
+      RegExp pattern, {
+      bool allowTheme = false,
+      bool allowDesignSystem = false,
+    }) {
+      final violations = <String>[];
+      final libDir = Directory('lib');
+      for (final entity in libDir.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final path = entity.path.replaceAll('\\', '/');
+        if (allowTheme && path.startsWith('lib/theme/')) continue;
+        if (allowDesignSystem && path.startsWith('lib/design_system/')) continue;
+        final lines = entity.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.trimLeft().startsWith('//')) continue;
+          if (pattern.hasMatch(line)) {
+            violations.add('$path:${i + 1}: ${line.trim()}');
+          }
+        }
+      }
+      return violations;
+    }
+
+    test('No raw Color(0x...) literals outside lib/theme/', () {
+      expect(
+        scanViolations(RegExp(r'Color\(0x'), allowTheme: true),
+        isEmpty,
+        reason:
+            'Add semantic colors to GVColors in lib/theme/gold_theme.dart instead of hex literals.',
+      );
+    });
+
+    test('No raw TextStyle( constructors outside lib/theme/', () {
+      expect(
+        scanViolations(RegExp(r'\bTextStyle\s*\('), allowTheme: true),
+        isEmpty,
+        reason: 'Use GVTxt.* typography tokens from lib/theme/gold_theme.dart.',
+      );
+    });
+
+    test('No raw showModalBottomSheet or AlertDialog outside lib/design_system/', () {
+      expect(
+        scanViolations(RegExp(r'\bshowModalBottomSheet\s*\('), allowDesignSystem: true),
+        isEmpty,
+        reason: 'Use showGVSheet(...) from lib/design_system/.',
+      );
+      expect(
+        scanViolations(RegExp(r'\bAlertDialog\s*\('), allowDesignSystem: true),
+        isEmpty,
+        reason: 'Use showGVConfirmDialog(...) or GVDialogFrame from lib/design_system/.',
+      );
+    });
+
+    test('No raw ChoiceChip, Chip, TextField, or ScaffoldMessenger outside lib/design_system/', () {
+      expect(
+        scanViolations(RegExp(r'\b(ChoiceChip|Chip)\s*\('), allowDesignSystem: true),
+        isEmpty,
+        reason: 'Use GVChip from lib/design_system/.',
+      );
+      expect(
+        scanViolations(RegExp(r'\bTextField\s*\('), allowDesignSystem: true),
+        isEmpty,
+        reason: 'Use GVTextField from lib/design_system/.',
+      );
+      expect(
+        scanViolations(RegExp(r'\bScaffoldMessenger\b'), allowDesignSystem: true),
+        isEmpty,
+        reason: 'Use showGVToast(...) or captureGVToastHandle(...) from lib/design_system/.',
+      );
+    });
+
+    test('No hardcoded numeric BorderRadius/Radius.circular outside theme & design_system', () {
+      expect(
+        scanViolations(
+          RegExp(r'\b(BorderRadius|Radius)\.circular\(\s*[0-9]'),
+          allowTheme: true,
+          allowDesignSystem: true,
+        ),
+        isEmpty,
+        reason: 'Use GVRadius.* tokens from lib/theme/gold_theme.dart.',
+      );
+    });
+  });
 }

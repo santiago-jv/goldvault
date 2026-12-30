@@ -10,10 +10,11 @@ This repository is the multi-platform Flutter 3 client for **GoldVault**. Read [
 2. **Financial business rules**: Preserve all 12 canonical rules in [.agents/rules/financial-business-rules.md](./.agents/rules/financial-business-rules.md) (`Disponible real` on active cycle only, custom cycles `1–28`, mandatory expense origin, excluded accounts, goal `tracking_mode`s, signed centavo adjustments).
 3. **Typed domain enums only**: All domain state/kind checks MUST use the Dart 3 enhanced enums in `lib/models/enums.dart` (`MovementType`, `MovementStatus`, `PaymentMethod`, `AccountType`, `CurrencyCode`, `ThemePreference`, `MovementFilter`, `SummaryTab`, `PendingSyncKind`, `SyncEntityFamily`). Raw domain string comparisons (`== 'paid'`, `== 'expense'`, etc.) are forbidden and enforced by `test/domain_enums_and_architecture_test.dart`.
 4. **Wire parity with `goldvault-api`**: Every `.wireValue` in `lib/models/enums.dart` MUST match `../goldvault-api/app/domain/enums.py` 1-to-1.
-5. **SOLID & UI hygiene**:
-   - Keep cloud/network adapters in `lib/services/cloud_adapter.dart`.
+5. **Design system, SOLID & UI hygiene**:
+   - Follow [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md): use `GVColors.of(context)` (`ThemeExtension`), `GVSpacing.*`, `GVRadius.*`, `GVTxt.*`, and `lib/design_system/` primitives (`showGVSheet`, `GVChip`, `GVTextField`, `showGVConfirmDialog`, `showGVToast`, `GVListRow`, `GVToggleRow`, `GVEmptyState`, `GVSkeleton`). Anti-drift tests block raw literals/Material widgets outside `lib/theme/` and `lib/design_system/`.
+   - Keep cloud/network adapters in `lib/services/cloud_adapter.dart` and Home submodules inside `lib/screens/home/`.
    - Keep modal bottom sheets in dedicated modules (`ledger_sheets.dart`, `space_modals.dart`, `api_keys_sheet.dart`, `movement_sheet.dart`) and dispose every `TextEditingController` in `.whenComplete(...)`.
-   - Verify zero `RenderFlex` overflows at `360px` width and respect `MediaQuery.disableAnimationsOf(context)`.
+   - Verify zero `RenderFlex` overflows at `360px`/`390px`/`1280px` (`textScaler: 1.3`) and respect `MediaQuery.disableAnimationsOf(context)`.
    - Scope all user-specific `SharedPreferences` keys by `uid`.
 6. **Mandatory verification before finishing any code change**:
    ```bash

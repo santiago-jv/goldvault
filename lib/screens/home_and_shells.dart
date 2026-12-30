@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../state/app_state.dart';
-import '../theme/gold_theme.dart';
 import '../widgets/gv_components.dart';
-import '../widgets/gv_motion.dart';
 import 'goals_tab.dart';
 import 'home_tab.dart';
 import 'movement_sheet.dart';
@@ -82,87 +80,64 @@ class _GoldVaultShellState extends State<GoldVaultShell> with WidgetsBindingObse
       final amountText = editing.typeEnum == MovementType.adjustment
           ? formatAdjustmentAmount(editing)
           : formatMoney(editing.amount);
-      showModalBottomSheet<void>(
+      showGVSheet<void>(
         context: context,
-        backgroundColor: c.card,
-        showDragHandle: true,
-        useSafeArea: true,
-        constraints: const BoxConstraints(maxWidth: 520),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        builder: (sheetCtx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: GVPillBadge(label: typeLabel, color: typeColor),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  editing.desc.isEmpty ? 'Detalle del movimiento' : editing.desc,
-                  style: GVTxt.h2(c),
-                ),
-                const SizedBox(height: 10),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    amountText,
-                    style: GVTxt.display(
-                      c,
-                      color:
-                          editing.typeEnum == MovementType.adjustment &&
-                              (editing.signedAmount ?? 0) > 0
-                          ? c.green
-                          : c.txt,
-                    ),
+        builder: (sheetCtx) => GVSheetContainer(
+          title: editing.desc.isEmpty ? 'Detalle del movimiento' : editing.desc,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: GVPillBadge(label: typeLabel, color: typeColor),
+              ),
+              const SizedBox(height: GVSpacing.s12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  amountText,
+                  style: GVTxt.display(
+                    c,
+                    color:
+                        editing.typeEnum == MovementType.adjustment &&
+                            (editing.signedAmount ?? 0) > 0
+                        ? c.green
+                        : c.txt,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  [
-                    shortDateEs(editing.date),
-                    ?editing.account,
-                    if (editing.typeEnum == MovementType.transfer && editing.source != null)
-                      '→ ${editing.source}',
-                  ].join(' · '),
-                  style: GVTxt.sm(c, color: c.mut),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Este registro está vinculado a un saldo. Para evitar descuadres, aquí solo puedes consultarlo.',
-                  style: GVTxt.xs(c, color: c.mut),
-                ),
-                const SizedBox(height: 20),
-                GVPillButton(
-                  label: 'Entendido',
-                  variant: GVPillButtonVariant.secondary,
-                  onPressed: () => Navigator.pop(sheetCtx),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: GVSpacing.xs + 2),
+              Text(
+                [
+                  shortDateEs(editing.date),
+                  ?editing.account,
+                  if (editing.typeEnum == MovementType.transfer && editing.source != null)
+                    '→ ${editing.source}',
+                ].join(' · '),
+                style: GVTxt.sm(c, color: c.mut),
+              ),
+              const SizedBox(height: GVSpacing.md),
+              Text(
+                'Este registro está vinculado a un saldo. Para evitar descuadres, aquí solo puedes consultarlo.',
+                style: GVTxt.xs(c, color: c.mut),
+              ),
+              const SizedBox(height: GVSpacing.lg),
+              GVPillButton(
+                label: 'Entendido',
+                variant: GVPillButtonVariant.secondary,
+                onPressed: () => Navigator.pop(sheetCtx),
+              ),
+            ],
           ),
         ),
       );
       return;
     }
-    showModalBottomSheet(
+    showGVSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : const AnimationStyle(
-              duration: GVMotion.medium,
-              reverseDuration: Duration(milliseconds: 210),
-              curve: GVMotion.standard,
-              reverseCurve: Curves.easeInCubic,
-            ),
+      useCardSurface: false,
       builder: (_) => MovementSheet(state: widget.state, editing: editing, prefilled: prefilled),
     );
   }

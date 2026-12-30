@@ -5,20 +5,34 @@ import 'package:google_fonts/google_fonts.dart';
 /// Unified geometry tokens aligned with Apple Human Interface Guidelines
 /// and minimalist fintech surfaces (Copilot / Apple Wallet / Revolut).
 class GVRadius {
-  static const double bento = 18.0;
-  static const double card = 16.0;
-  static const double control = 12.0;
+  static const double xs = 8.0;
   static const double squircle = 11.0;
+  static const double control = 12.0;
+  static const double md = 14.0;
+  static const double card = 16.0;
+  static const double bento = 18.0;
+  static const double xl = 24.0;
+  static const double sheet = 28.0;
   static const double pill = 999.0;
 }
 
 /// Unified spacing scale across screens and components.
 class GVSpacing {
+  static const double xxs = 4.0;
   static const double xs = 6.0;
   static const double sm = 10.0;
+  static const double s12 = 12.0;
+  static const double s14 = 14.0;
   static const double md = 16.0;
   static const double lg = 20.0;
+  static const double s24 = 24.0;
   static const double xl = 28.0;
+  static const double xxl = 36.0;
+
+  static const EdgeInsets screenPadding = EdgeInsets.fromLTRB(md, s12, md, xxl);
+  static const EdgeInsets homePadding = EdgeInsets.fromLTRB(lg, s14, lg, xxl);
+  static const EdgeInsets cardPadding = EdgeInsets.all(lg);
+  static const EdgeInsets sheetPadding = EdgeInsets.fromLTRB(lg, xxs, lg, s24);
 }
 
 /// Maps category names to crisp rounded vector icons so Web, iOS, and Android render identically
@@ -133,12 +147,20 @@ Color categoryColor(String? category, GVColors c) {
   return d ? const Color(0xFF8E8E93) : const Color(0xFF64748B); // Apple Slate
 }
 
-class GVColors {
+class GVColors extends ThemeExtension<GVColors> {
+  // Official Google brand mark colors (kept centralized inside lib/theme/).
+  static const Color googleRed = Color(0xFFEA4335);
+  static const Color googleYellow = Color(0xFFFBBC05);
+  static const Color googleGreen = Color(0xFF34A853);
+  static const Color googleBlue = Color(0xFF4285F4);
+
   final bool isDark;
   final Color bg;
   final Color card;
   final Color card2;
   final Color navGlass;
+  final Color glassBorder;
+  final Color glassInnerHighlight;
   final Color txt;
   final Color mut;
   final Color tertiary;
@@ -152,6 +174,40 @@ class GVColors {
   final Color amber;
   final Color blue;
   final Color placeholder;
+
+  // Surface, button, splash, and toast semantic tokens.
+  final Color anodizedTop;
+  final Color anodizedMid;
+  final Color anodizedBottom;
+  final Color anodizedBorder;
+  final Color darkButtonBg;
+  final Color darkButtonFg;
+  final Color googleButtonBg;
+  final Color googleButtonFg;
+  final Color googleButtonBorder;
+  final Color splashBadgeBg;
+  final Color splashBadgeBorder;
+  final Color splashMarkFg;
+  final Color toastBg;
+  final Color toastFg;
+
+  // Interactive state tokens.
+  final Color hoverOverlay;
+  final Color pressedOverlay;
+  final Color focusRing;
+
+  // Financial semantic subtle surface + border pairs.
+  final Color positiveBg;
+  final Color positiveBorder;
+  final Color negativeBg;
+  final Color negativeBorder;
+  final Color warningBg;
+  final Color warningBorder;
+  final Color infoBg;
+  final Color infoBorder;
+  final Color accentBg;
+  final Color accentBorder;
+
   final List<Color> chartPalette;
 
   const GVColors({
@@ -160,6 +216,8 @@ class GVColors {
     required this.card,
     required this.card2,
     required this.navGlass,
+    required this.glassBorder,
+    required this.glassInnerHighlight,
     required this.txt,
     required this.mut,
     required this.tertiary,
@@ -173,6 +231,33 @@ class GVColors {
     required this.amber,
     required this.blue,
     required this.placeholder,
+    required this.anodizedTop,
+    required this.anodizedMid,
+    required this.anodizedBottom,
+    required this.anodizedBorder,
+    required this.darkButtonBg,
+    required this.darkButtonFg,
+    required this.googleButtonBg,
+    required this.googleButtonFg,
+    required this.googleButtonBorder,
+    required this.splashBadgeBg,
+    required this.splashBadgeBorder,
+    required this.splashMarkFg,
+    required this.toastBg,
+    required this.toastFg,
+    required this.hoverOverlay,
+    required this.pressedOverlay,
+    required this.focusRing,
+    required this.positiveBg,
+    required this.positiveBorder,
+    required this.negativeBg,
+    required this.negativeBorder,
+    required this.warningBg,
+    required this.warningBorder,
+    required this.infoBg,
+    required this.infoBorder,
+    required this.accentBg,
+    required this.accentBorder,
     required this.chartPalette,
   });
 
@@ -182,10 +267,12 @@ class GVColors {
     bg: Color(0xFF0B0B0E),
     card: Color(0xFF151519),
     card2: Color(0xFF1E1E24),
-    navGlass: Color(0xE0151519),
+    navGlass: Color(0xCC151519),
+    glassBorder: Color(0x28FFFFFF),
+    glassInnerHighlight: Color(0x18FFFFFF),
     txt: Color(0xFFF5F5F7),
     mut: Color(0xFFA8A8B3),
-    tertiary: Color(0xFF8E8E98),
+    tertiary: Color(0xFF91919D),
     line: Color(0x14FFFFFF),
     lineStrong: Color(0x2EFFFFFF),
     acc: Color(0xFFF5F5F7),
@@ -196,6 +283,33 @@ class GVColors {
     amber: Color(0xFFFF9F0A),
     blue: Color(0xFF56AAFF),
     placeholder: Color(0x66F5F5F7),
+    anodizedTop: Color(0xFF232328),
+    anodizedMid: Color(0xFF141418),
+    anodizedBottom: Color(0xFF0C0C0E),
+    anodizedBorder: Color(0x24FFFFFF),
+    darkButtonBg: Color(0xFFF5F5F7),
+    darkButtonFg: Color(0xFF121214),
+    googleButtonBg: Color(0xFFFFFFFF),
+    googleButtonFg: Color(0xFF1D1D1F),
+    googleButtonBorder: Color(0x2EFFFFFF),
+    splashBadgeBg: Color(0xFF151519),
+    splashBadgeBorder: Color(0x2EFFFFFF),
+    splashMarkFg: Color(0xFFF5F5F7),
+    toastBg: Color(0xFF242429),
+    toastFg: Color(0xFFFFFFFF),
+    hoverOverlay: Color(0x0DFFFFFF),
+    pressedOverlay: Color(0x14FFFFFF),
+    focusRing: Color(0xFF56AAFF),
+    positiveBg: Color(0x2230D158),
+    positiveBorder: Color(0x4430D158),
+    negativeBg: Color(0x20FF453A),
+    negativeBorder: Color(0x42FF453A),
+    warningBg: Color(0x24FF9F0A),
+    warningBorder: Color(0x52FF9F0A),
+    infoBg: Color(0x2256AAFF),
+    infoBorder: Color(0x4456AAFF),
+    accentBg: Color(0x1DF5F5F7),
+    accentBorder: Color(0x3DF5F5F7),
     chartPalette: [
       Color(0xFF0A84FF),
       Color(0xFF30D158),
@@ -212,10 +326,12 @@ class GVColors {
     bg: Color(0xFFF7F8FA),
     card: Color(0xFFFFFFFF),
     card2: Color(0xFFF1F2F6),
-    navGlass: Color(0xE6FFFFFF),
+    navGlass: Color(0xD9FFFFFF),
+    glassBorder: Color(0x22000000),
+    glassInnerHighlight: Color(0xB3FFFFFF),
     txt: Color(0xFF111113),
     mut: Color(0xFF525866),
-    tertiary: Color(0xFF636A79),
+    tertiary: Color(0xFF5C6372),
     line: Color(0x0E000000),
     lineStrong: Color(0x26000000),
     acc: Color(0xFF111113),
@@ -226,6 +342,33 @@ class GVColors {
     amber: Color(0xFF954A00),
     blue: Color(0xFF005EBE),
     placeholder: Color(0x66111113),
+    anodizedTop: Color(0xFF232328),
+    anodizedMid: Color(0xFF141418),
+    anodizedBottom: Color(0xFF0C0C0E),
+    anodizedBorder: Color(0x24FFFFFF),
+    darkButtonBg: Color(0xFF1D1D1F),
+    darkButtonFg: Color(0xFFFFFFFF),
+    googleButtonBg: Color(0xFFFFFFFF),
+    googleButtonFg: Color(0xFF1D1D1F),
+    googleButtonBorder: Color(0x22000000),
+    splashBadgeBg: Color(0xFF0B0B0E),
+    splashBadgeBorder: Color(0x1C000000),
+    splashMarkFg: Color(0xFFF5F5F7),
+    toastBg: Color(0xFF1D1D1F),
+    toastFg: Color(0xFFFFFFFF),
+    hoverOverlay: Color(0x0A000000),
+    pressedOverlay: Color(0x12000000),
+    focusRing: Color(0xFF005EBE),
+    positiveBg: Color(0x1A087338),
+    positiveBorder: Color(0x38087338),
+    negativeBg: Color(0x18DC2626),
+    negativeBorder: Color(0x36DC2626),
+    warningBg: Color(0x1A954A00),
+    warningBorder: Color(0x47954A00),
+    infoBg: Color(0x1A005EBE),
+    infoBorder: Color(0x38005EBE),
+    accentBg: Color(0x12111113),
+    accentBorder: Color(0x33111113),
     chartPalette: [
       Color(0xFF0071E3),
       Color(0xFF16A34A),
@@ -241,8 +384,201 @@ class GVColors {
       ? const []
       : const [BoxShadow(color: Color(0x06000000), blurRadius: 10, offset: Offset(0, 2))];
 
+  /// Elevated shadow for anodized hero surfaces.
+  List<BoxShadow> get anodizedShadow => const [
+    BoxShadow(color: Color(0x2E000000), blurRadius: 28, offset: Offset(0, 12)),
+    BoxShadow(color: Color(0x12000000), blurRadius: 6, offset: Offset(0, 2)),
+  ];
+
+  /// Subtle thumb elevation for segmented controls in light mode.
+  List<BoxShadow>? get segmentThumbShadow => isDark
+      ? null
+      : const [BoxShadow(color: Color(0x0D000000), blurRadius: 4, offset: Offset(0, 1))];
+
+  /// Ambient shadow for floating navigation capsule.
+  List<BoxShadow> get dockShadow => isDark
+      ? const [BoxShadow(color: Color(0x52000000), blurRadius: 24, offset: Offset(0, 10))]
+      : const [
+          BoxShadow(color: Color(0x14000000), blurRadius: 20, offset: Offset(0, 8)),
+          BoxShadow(color: Color(0x0A000000), blurRadius: 4, offset: Offset(0, 2)),
+        ];
+
+  /// Ambient shadow for startup splash emblem badge.
+  List<BoxShadow> get splashBadgeShadow => [
+    BoxShadow(
+      color: Color(isDark ? 0x6B000000 : 0x24000000),
+      blurRadius: 24,
+      offset: const Offset(0, 10),
+    ),
+  ];
+
+  @override
+  GVColors copyWith({
+    bool? isDark,
+    Color? bg,
+    Color? card,
+    Color? card2,
+    Color? navGlass,
+    Color? glassBorder,
+    Color? glassInnerHighlight,
+    Color? txt,
+    Color? mut,
+    Color? tertiary,
+    Color? line,
+    Color? lineStrong,
+    Color? acc,
+    Color? acc2,
+    Color? ink,
+    Color? green,
+    Color? red,
+    Color? amber,
+    Color? blue,
+    Color? placeholder,
+    Color? anodizedTop,
+    Color? anodizedMid,
+    Color? anodizedBottom,
+    Color? anodizedBorder,
+    Color? darkButtonBg,
+    Color? darkButtonFg,
+    Color? googleButtonBg,
+    Color? googleButtonFg,
+    Color? googleButtonBorder,
+    Color? splashBadgeBg,
+    Color? splashBadgeBorder,
+    Color? splashMarkFg,
+    Color? toastBg,
+    Color? toastFg,
+    Color? hoverOverlay,
+    Color? pressedOverlay,
+    Color? focusRing,
+    Color? positiveBg,
+    Color? positiveBorder,
+    Color? negativeBg,
+    Color? negativeBorder,
+    Color? warningBg,
+    Color? warningBorder,
+    Color? infoBg,
+    Color? infoBorder,
+    Color? accentBg,
+    Color? accentBorder,
+    List<Color>? chartPalette,
+  }) {
+    return GVColors(
+      isDark: isDark ?? this.isDark,
+      bg: bg ?? this.bg,
+      card: card ?? this.card,
+      card2: card2 ?? this.card2,
+      navGlass: navGlass ?? this.navGlass,
+      glassBorder: glassBorder ?? this.glassBorder,
+      glassInnerHighlight: glassInnerHighlight ?? this.glassInnerHighlight,
+      txt: txt ?? this.txt,
+      mut: mut ?? this.mut,
+      tertiary: tertiary ?? this.tertiary,
+      line: line ?? this.line,
+      lineStrong: lineStrong ?? this.lineStrong,
+      acc: acc ?? this.acc,
+      acc2: acc2 ?? this.acc2,
+      ink: ink ?? this.ink,
+      green: green ?? this.green,
+      red: red ?? this.red,
+      amber: amber ?? this.amber,
+      blue: blue ?? this.blue,
+      placeholder: placeholder ?? this.placeholder,
+      anodizedTop: anodizedTop ?? this.anodizedTop,
+      anodizedMid: anodizedMid ?? this.anodizedMid,
+      anodizedBottom: anodizedBottom ?? this.anodizedBottom,
+      anodizedBorder: anodizedBorder ?? this.anodizedBorder,
+      darkButtonBg: darkButtonBg ?? this.darkButtonBg,
+      darkButtonFg: darkButtonFg ?? this.darkButtonFg,
+      googleButtonBg: googleButtonBg ?? this.googleButtonBg,
+      googleButtonFg: googleButtonFg ?? this.googleButtonFg,
+      googleButtonBorder: googleButtonBorder ?? this.googleButtonBorder,
+      splashBadgeBg: splashBadgeBg ?? this.splashBadgeBg,
+      splashBadgeBorder: splashBadgeBorder ?? this.splashBadgeBorder,
+      splashMarkFg: splashMarkFg ?? this.splashMarkFg,
+      toastBg: toastBg ?? this.toastBg,
+      toastFg: toastFg ?? this.toastFg,
+      hoverOverlay: hoverOverlay ?? this.hoverOverlay,
+      pressedOverlay: pressedOverlay ?? this.pressedOverlay,
+      focusRing: focusRing ?? this.focusRing,
+      positiveBg: positiveBg ?? this.positiveBg,
+      positiveBorder: positiveBorder ?? this.positiveBorder,
+      negativeBg: negativeBg ?? this.negativeBg,
+      negativeBorder: negativeBorder ?? this.negativeBorder,
+      warningBg: warningBg ?? this.warningBg,
+      warningBorder: warningBorder ?? this.warningBorder,
+      infoBg: infoBg ?? this.infoBg,
+      infoBorder: infoBorder ?? this.infoBorder,
+      accentBg: accentBg ?? this.accentBg,
+      accentBorder: accentBorder ?? this.accentBorder,
+      chartPalette: chartPalette ?? this.chartPalette,
+    );
+  }
+
+  @override
+  GVColors lerp(ThemeExtension<GVColors>? other, double t) {
+    if (other is! GVColors) return this;
+    Color l(Color a, Color b) => Color.lerp(a, b, t) ?? b;
+    final paletteLen = chartPalette.length < other.chartPalette.length
+        ? chartPalette.length
+        : other.chartPalette.length;
+    return GVColors(
+      isDark: t < 0.5 ? isDark : other.isDark,
+      bg: l(bg, other.bg),
+      card: l(card, other.card),
+      card2: l(card2, other.card2),
+      navGlass: l(navGlass, other.navGlass),
+      glassBorder: l(glassBorder, other.glassBorder),
+      glassInnerHighlight: l(glassInnerHighlight, other.glassInnerHighlight),
+      txt: l(txt, other.txt),
+      mut: l(mut, other.mut),
+      tertiary: l(tertiary, other.tertiary),
+      line: l(line, other.line),
+      lineStrong: l(lineStrong, other.lineStrong),
+      acc: l(acc, other.acc),
+      acc2: l(acc2, other.acc2),
+      ink: l(ink, other.ink),
+      green: l(green, other.green),
+      red: l(red, other.red),
+      amber: l(amber, other.amber),
+      blue: l(blue, other.blue),
+      placeholder: l(placeholder, other.placeholder),
+      anodizedTop: l(anodizedTop, other.anodizedTop),
+      anodizedMid: l(anodizedMid, other.anodizedMid),
+      anodizedBottom: l(anodizedBottom, other.anodizedBottom),
+      anodizedBorder: l(anodizedBorder, other.anodizedBorder),
+      darkButtonBg: l(darkButtonBg, other.darkButtonBg),
+      darkButtonFg: l(darkButtonFg, other.darkButtonFg),
+      googleButtonBg: l(googleButtonBg, other.googleButtonBg),
+      googleButtonFg: l(googleButtonFg, other.googleButtonFg),
+      googleButtonBorder: l(googleButtonBorder, other.googleButtonBorder),
+      splashBadgeBg: l(splashBadgeBg, other.splashBadgeBg),
+      splashBadgeBorder: l(splashBadgeBorder, other.splashBadgeBorder),
+      splashMarkFg: l(splashMarkFg, other.splashMarkFg),
+      toastBg: l(toastBg, other.toastBg),
+      toastFg: l(toastFg, other.toastFg),
+      hoverOverlay: l(hoverOverlay, other.hoverOverlay),
+      pressedOverlay: l(pressedOverlay, other.pressedOverlay),
+      focusRing: l(focusRing, other.focusRing),
+      positiveBg: l(positiveBg, other.positiveBg),
+      positiveBorder: l(positiveBorder, other.positiveBorder),
+      negativeBg: l(negativeBg, other.negativeBg),
+      negativeBorder: l(negativeBorder, other.negativeBorder),
+      warningBg: l(warningBg, other.warningBg),
+      warningBorder: l(warningBorder, other.warningBorder),
+      infoBg: l(infoBg, other.infoBg),
+      infoBorder: l(infoBorder, other.infoBorder),
+      accentBg: l(accentBg, other.accentBg),
+      accentBorder: l(accentBorder, other.accentBorder),
+      chartPalette: [
+        for (var i = 0; i < paletteLen; i++) l(chartPalette[i], other.chartPalette[i]),
+      ],
+    );
+  }
+
   static GVColors of(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+    return Theme.of(context).extension<GVColors>() ??
+        (Theme.of(context).brightness == Brightness.dark ? dark : light);
   }
 }
 
@@ -414,8 +750,9 @@ class GoldTheme {
       scaffoldBackgroundColor: c.bg,
       splashFactory: NoSplash.splashFactory,
       highlightColor: c.txt.withValues(alpha: 0.05),
-      hoverColor: c.txt.withValues(alpha: 0.045),
-      focusColor: c.blue.withValues(alpha: 0.16),
+      hoverColor: c.hoverOverlay,
+      focusColor: c.focusRing.withValues(alpha: 0.16),
+      extensions: <ThemeExtension<dynamic>>[c],
       colorScheme: ColorScheme(
         brightness: brightness,
         primary: c.acc,
@@ -432,9 +769,9 @@ class GoldTheme {
       dividerTheme: DividerThemeData(color: c.line, thickness: 1, space: 1),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: c.isDark ? const Color(0xFF242429) : const Color(0xFF1D1D1F),
-        contentTextStyle: GVTxt.sm(c, weight: FontWeight.w500, color: Colors.white),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: c.toastBg,
+        contentTextStyle: GVTxt.sm(c, weight: FontWeight.w500, color: c.toastFg),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(GVRadius.md)),
       ),
     );
   }

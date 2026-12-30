@@ -28,15 +28,19 @@ goldvault/
 │   ├── state/
 │   │   └── app_state.dart            # GoldVaultState (ChangeNotifier): session isolation, memoized derived caches, cycle math, real_available hero, sync queue
 │   ├── theme/
-│   │   └── gold_theme.dart           # GVColors, GVTxt, GVRadius design tokens (light & dark Apple palettes) + GoldVaultLogo
+│   │   └── gold_theme.dart           # GVColors (ThemeExtension), GVTxt, GVSpacing, GVRadius design tokens + GoldVaultLogo
+│   ├── design_system/                # Modular canonical UI primitives + anti-drift contract (see docs/DESIGN_SYSTEM.md)
+│   │   ├── design_system.dart        # Barrel exporting theme, motion, and all primitives
+│   │   └── primitives/               # gv_surfaces, gv_buttons, gv_inputs, gv_sheets, gv_dialogs, gv_feedback, gv_navigation
 │   ├── widgets/
-│   │   ├── gv_components.dart        # Reusable Apple-style UI primitives (GVCard, GVGlassDock, GVPillButton, GVSegmentedControl, GVTextField, GVSquircleIcon, etc.)
-│   │   ├── gv_motion.dart            # Motion curves, durations, GVSpringTap, reduced-motion support
-│   │   ├── charts.dart               # Donut & 6-cycle TrendChartWidget with RepaintBoundary isolation
-│   │   └── open_link.dart            # Cross-platform external URL launcher with clipboard SnackBar fallback
+│   │   ├── gv_components.dart        # Compatibility barrel re-exporting lib/design_system/design_system.dart
+│   │   ├── gv_motion.dart            # Motion curves, durations, GVSpringTap (focus ring + spring), reduced-motion support
+│   │   ├── charts.dart               # Donut & 6-cycle TrendChartWidget with Semantics & RepaintBoundary isolation
+│   │   └── open_link.dart            # Cross-platform external URL launcher with showGVToast clipboard fallback
 │   └── screens/
 │       ├── home_and_shells.dart      # Navigation shell, desktop sidebar, GVGlassDock & specialized movement detail sheet
-│       ├── home_tab.dart             # Main dashboard: Disponible real hero, KPIs, pending items, Categories / Trend / Accounts summary
+│       ├── home_tab.dart             # Dashboard orchestrator delegating to lib/screens/home/
+│       ├── home/                     # Modular Home sections (hero, KPI, activity, overview/accounts/debts)
 │       ├── ledger_sheets.dart        # Extracted modal sheets: showCycleBreakdownSheet, showAccountEditorSheet, showEditLoanSheet, showEditCardSheet
 │       ├── movement_sheet.dart       # Add/Edit movement bottom sheet (enforces mandatory origin for expenses)
 │       ├── movements_tab.dart        # Searchable, filterable ledger list using MovementFilter enum
@@ -51,7 +55,8 @@ goldvault/
 │   ├── widget_test.dart                            # Core shell, cycle math, money parsing, responsive 360px/390px/1280px tests
 │   ├── sync_recovery_test.dart                     # Offline queue flush ordering, initial sync failure recovery
 │   ├── ledger_parity_pockets_and_isolation_test.dart # Mandatory expense origin, savings pockets % E.A., multi-user isolation, 360px overflow checks
-│   └── domain_enums_and_architecture_test.dart     # Wire parity for all Dart 3 domain enums, PendingSyncOp priorities, model typed getters
+│   ├── domain_enums_and_architecture_test.dart     # Wire parity for Dart 3 enums + Design System anti-drift guardrails
+│   └── design_system_responsive_test.dart          # ThemeExtension, WCAG AA contrast, primitives, 360px/390px/1280px & textScaler 1.3x matrix
 ├── scripts/
 │   └── check_release_version.py      # Verifies release tag vX.Y.Z matches pubspec.yaml X.Y.Z+BUILD
 ├── .github/workflows/
